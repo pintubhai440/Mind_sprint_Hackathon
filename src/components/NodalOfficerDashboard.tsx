@@ -24,7 +24,7 @@
  */
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { CitizenComplaint, WaterBody, OfficerContact } from '../types/nirikshan';
+import { CitizenComplaint, WaterBody, OfficerContact, GovtAuthSession } from '../types/nirikshan';
 import { ANDHRA_PRADESH_26_DISTRICTS, DistrictTelemetry } from '../data/andhraDistrictsData';
 import { AP_OFFICIAL_RESERVOIRS } from '../data/apReservoirsData';
 import { VIZIANAGARAM_ALL_MANDAL_WATER_BODIES } from '../data/vizianagaramMandalsWaterData';
@@ -81,6 +81,7 @@ import {
   Eye,
   EyeOff,
   LogIn,
+  LogOut,
   Satellite,
   Waves,
   Globe
@@ -428,6 +429,8 @@ interface NodalOfficerDashboardProps {
   district?: string;
   initialSelectingDistrict?: boolean;
   onSelectDistrict?: (districtName: string) => void;
+  govtOfficer?: GovtAuthSession | null;
+  onLogout?: () => void;
   complaints: CitizenComplaint[];
   waterBodies: WaterBody[];
   officers: OfficerContact[];
@@ -445,8 +448,9 @@ interface NodalOfficerDashboardProps {
 
 export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
   district: initialDistrict,
-  initialSelectingDistrict = true,
   onSelectDistrict,
+  govtOfficer,
+  onLogout,
   complaints,
   waterBodies,
   officers,
@@ -459,18 +463,20 @@ export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
   const currentLang = (language === 'hi' || language === 'te') ? language : 'en';
   const uiText = NODAL_UI_TEXT[currentLang];
 
-  // District state: default to 26 district selection view unless already authenticated
-  const [currentDistrict, setCurrentDistrict] = useState<string>(initialDistrict || 'Vizianagaram');
-  const [isSelectingDistrict, setIsSelectingDistrict] = useState<boolean>(
-    initialSelectingDistrict !== undefined ? initialSelectingDistrict : true
-  );
+  // District state: strictly locked to the authenticated Nodal Officer's assigned district
+  const lockedDistrict = govtOfficer?.district || initialDistrict || 'Vizianagaram';
+  const [currentDistrict, setCurrentDistrict] = useState<string>(lockedDistrict);
 
-  // Sync isSelectingDistrict whenever initialSelectingDistrict changes
   useEffect(() => {
-    if (initialSelectingDistrict) {
-      setIsSelectingDistrict(true);
+    const nextDist = govtOfficer?.district || initialDistrict;
+    if (nextDist && nextDist !== currentDistrict) {
+      setCurrentDistrict(nextDist);
+      setActiveTab('hub');
+      if (onSelectDistrict) {
+        onSelectDistrict(nextDist);
+      }
     }
-  }, [initialSelectingDistrict]);
+  }, [govtOfficer?.district, initialDistrict, currentDistrict, onSelectDistrict]);
 
   useEffect(() => {
     if (currentDistrict) {
@@ -481,21 +487,14 @@ export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
     }
   }, [currentDistrict]);
 
-  // District Dummy Authentication Modal State
-  const [pendingDistrictAuth, setPendingDistrictAuth] = useState<DistrictTelemetry | null>(null);
-  const [authEmail, setAuthEmail] = useState<string>('');
-  const [authPassword, setAuthPassword] = useState<string>('1234');
-  const [showAuthPassword, setShowAuthPassword] = useState<boolean>(false);
-  const [authenticatedDistrict, setAuthenticatedDistrict] = useState<string | null>(null);
-  
-  // Navigation State (defaults to 'hub' matching image_734aec45.png)
+  // Navigation State (defaults to 'hub')
   const [activeTab, setActiveTab] = useState<NodalActiveTab>('hub');
   const [portalSearch, setPortalSearch] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'ops' | 'geo' | 'gov'>('all');
 
-  // 26 Districts Selection Search and Region Filter
-  const [districtSearch, setDistrictSearch] = useState<string>('');
-  const [districtRegionFilter, setDistrictRegionFilter] = useState<'all' | 'North Coastal' | 'Coastal Andhra' | 'Rayalaseema'>('all');
+  // 26 Districts Selection Search and Region Filter (kept for internal memo compatibility)
+  const [districtSearch] = useState<string>('');
+  const [districtRegionFilter] = useState<'all' | 'North Coastal' | 'Coastal Andhra' | 'Rayalaseema'>('all');
 
   // Modals for inspector and engineer dispatch from complaints
   const [selectedComplaintForInspector, setSelectedComplaintForInspector] = useState<CitizenComplaint | null>(null);
@@ -879,31 +878,6 @@ export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
     });
   }, [districtSearch, districtRegionFilter]);
 
-  // Open Dummy Authentication Modal for the selected district card
-  const handleInitiateDistrictLogin = (dist: DistrictTelemetry) => {
-    setPendingDistrictAuth(dist);
-    setAuthEmail(`${dist.id.toLowerCase()}.nodal@water.ap.gov.in`);
-    setAuthPassword('1234');
-    setShowAuthPassword(false);
-  };
-
-  // Complete Dummy Authentication and enter Image 2 Hub (9 Core Portals)
-  const handleConfirmDistrictLogin = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!pendingDistrictAuth) return;
-
-    const districtName = pendingDistrictAuth.name;
-    setCurrentDistrict(districtName);
-    setAuthenticatedDistrict(districtName);
-    setIsSelectingDistrict(false);
-    setActiveTab('hub');
-    if (onSelectDistrict) {
-      onSelectDistrict(districtName);
-    }
-    setPendingDistrictAuth(null);
-    confetti({ particleCount: 50, spread: 70, origin: { y: 0.6 } });
-  };
-
   // Handle Dispatch Inspector (Step 2 of statutory lifecycle)
   const handleConfirmAssignInspector = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1205,443 +1179,11 @@ export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
   }, [NODAL_FLASHCARDS, portalSearch, selectedCategory]);
 
   // =========================================================================
-  // VIEW 1: THE 26 DISTRICT NODAL OFFICER FLASHCARDS GRID (image_c0716bdc.png)
+  // DIRECT DISTRICT COMMAND STATION (STRICTLY ISOLATED TO LOGGED-IN OFFICER)
   // =========================================================================
-  if (isSelectingDistrict) {
-    return (
-      <div className="space-y-6">
-        {/* Top Breadcrumb & Navigation Bar */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-3 sm:p-4 shadow-2xs flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs flex-wrap">
-            <button
-              onClick={() => onBackToHome ? onBackToHome() : null}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#03045E] hover:bg-[#0077B6] text-white text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-98"
-              title={uiText.portalHome}
-            >
-              <ArrowLeft className="w-3.5 h-3.5 text-sky-200" />
-              <span>{uiText.back}</span>
-            </button>
+  const officerDisplayName = govtOfficer?.fullName || currentDistrictData.officerInCharge.name;
+  const officerDisplayDesignation = govtOfficer?.designation || currentDistrictData.officerInCharge.designation;
 
-            <div className="h-5 w-px bg-slate-200 hidden sm:block mx-1"></div>
-
-            <button
-              onClick={() => onBackToHome ? onBackToHome() : null}
-              className="font-semibold text-slate-500 hover:text-[#0077B6] flex items-center gap-1 cursor-pointer transition-colors"
-            >
-              <Globe className="w-3.5 h-3.5" />
-              <span>{uiText.portalHome}</span>
-            </button>
-
-            <span className="text-slate-300">/</span>
-
-            <span className="font-bold text-[#03045E] bg-[#CAF0F8] px-3 py-1 rounded-full border border-[#00B4D8]/30 flex items-center gap-1.5 shadow-2xs">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span>{uiText.nodalBreadcrumb}</span>
-            </span>
-          </div>
-        </div>
-
-        {/* Top Header Banner for 26 District Nodal Officers */}
-        <div className="bg-gradient-to-r from-[#03045e] via-[#0077b6] to-sky-950 text-white rounded-3xl p-6 sm:p-8 shadow-lg border border-blue-900/40 relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-96 h-96 bg-sky-400/10 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20"></div>
-
-          <div className="flex flex-wrap items-center justify-between gap-6 relative z-10">
-            <div className="space-y-2 max-w-3xl">
-              <div className="flex items-center gap-2 flex-wrap">
-                <div className="inline-flex items-center gap-1.5 bg-white/10 px-3 py-1 rounded-full text-xs font-mono font-bold text-sky-200 border border-white/15">
-                  <Building2 className="w-3.5 h-3.5 text-sky-300" />
-                  <span>{uiText.camTag}</span>
-                </div>
-                <span className="text-[10px] font-mono font-semibold bg-emerald-500/20 text-emerald-300 px-2.5 py-0.5 rounded-full border border-emerald-400/30 flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                  <span>{uiText.strictIsolationBadge}</span>
-                </span>
-              </div>
-
-              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight leading-tight">
-                {uiText.bannerTitle}
-              </h1>
-
-              <p className="text-xs sm:text-sm text-sky-100 font-medium leading-relaxed">
-                {uiText.bannerDesc}
-              </p>
-            </div>
-
-            {/* Quick Metrics */}
-            <div className="flex items-center gap-3 shrink-0">
-              <div className="bg-white/10 backdrop-blur-md border border-white/20 p-3.5 rounded-2xl text-center min-w-[110px]">
-                <span className="text-[10px] font-mono uppercase font-bold text-sky-200 block">{uiText.districtsLabel}</span>
-                <span className="text-2xl font-black text-amber-300">26</span>
-                <span className="text-[9px] text-sky-100 block">{uiText.circlesSub}</span>
-              </div>
-              <div className="bg-white/10 backdrop-blur-md border border-white/20 p-3.5 rounded-2xl text-center min-w-[125px]">
-                <span className="text-[10px] font-mono uppercase font-bold text-sky-200 block">{uiText.dataPrivacy}</span>
-                <span className="text-2xl font-black text-emerald-300">100%</span>
-                <span className="text-[9px] text-sky-100 block">{uiText.strictIsoSub}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Search & Region Filter Bar */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
-                {uiText.selectDistrictHeading}
-              </h3>
-              <p className="text-xs text-slate-500 font-medium mt-0.5">
-                {uiText.selectDistrictSub}
-              </p>
-            </div>
-
-            {/* District Search */}
-            <div className="relative w-full sm:w-80">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder={uiText.searchPlaceholder}
-                value={districtSearch}
-                onChange={(e) => setDistrictSearch(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-1 focus:ring-blue-500 outline-none font-medium text-slate-800"
-              />
-            </div>
-          </div>
-
-          {/* Region Tabs */}
-          <div className="flex items-center gap-2 flex-wrap text-xs pt-1 border-t border-slate-100">
-            <span className="text-slate-400 font-semibold mr-1">{currentLang === 'hi' ? 'क्षेत्र फ़िल्टर करें:' : currentLang === 'te' ? 'ప్రాంతాన్ని ఫిల్టర్ చేయండి:' : 'Filter Region:'}</span>
-            <button
-              onClick={() => setDistrictRegionFilter('all')}
-              className={`px-3 py-1 rounded-xl font-bold transition-all cursor-pointer ${
-                districtRegionFilter === 'all'
-                  ? 'bg-[#0077b6] text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {uiText.filterAll} (26)
-            </button>
-            <button
-              onClick={() => setDistrictRegionFilter('North Coastal')}
-              className={`px-3 py-1 rounded-xl font-bold transition-all cursor-pointer ${
-                districtRegionFilter === 'North Coastal'
-                  ? 'bg-[#0077b6] text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {uiText.filterNorth} (6)
-            </button>
-            <button
-              onClick={() => setDistrictRegionFilter('Coastal Andhra')}
-              className={`px-3 py-1 rounded-xl font-bold transition-all cursor-pointer ${
-                districtRegionFilter === 'Coastal Andhra'
-                  ? 'bg-[#0077b6] text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {uiText.filterSouth} (12)
-            </button>
-            <button
-              onClick={() => setDistrictRegionFilter('Rayalaseema')}
-              className={`px-3 py-1 rounded-xl font-bold transition-all cursor-pointer ${
-                districtRegionFilter === 'Rayalaseema'
-                  ? 'bg-[#0077b6] text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {uiText.filterRaya} (8)
-            </button>
-          </div>
-        </div>
-
-        {/* 26 DISTRICT FLASHCARDS GRID (Matching image_c0716bdc.png styling) */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered26Districts.map((dist, idx) => {
-            const isCurrent = dist.name.toLowerCase() === currentDistrict.toLowerCase();
-            const districtComplaintsCount = complaints.filter(
-              (c) => c.district.toLowerCase() === dist.name.toLowerCase()
-            ).length;
-
-            // Distinctive aesthetic styling per region
-            const regionGradient =
-              dist.region === 'North Coastal'
-                ? 'from-sky-400 via-cyan-500 to-blue-500'
-                : dist.region === 'Coastal Andhra'
-                ? 'from-blue-600 via-indigo-500 to-[#0077b6]'
-                : 'from-emerald-500 via-teal-500 to-cyan-600';
-
-            const regionBadge =
-              dist.region === 'North Coastal'
-                ? 'bg-sky-50 text-sky-800 border-sky-200'
-                : dist.region === 'Coastal Andhra'
-                ? 'bg-blue-50 text-blue-800 border-blue-200'
-                : 'bg-emerald-50 text-emerald-800 border-emerald-200';
-
-            const pinColor =
-              dist.region === 'North Coastal'
-                ? 'text-cyan-500'
-                : dist.region === 'Coastal Andhra'
-                ? 'text-[#0077b6]'
-                : 'text-emerald-500';
-
-            return (
-              <div
-                key={dist.id}
-                onClick={() => handleInitiateDistrictLogin(dist)}
-                className={`bg-white border rounded-3xl shadow-2xs hover:shadow-xl transition-all duration-300 flex flex-col justify-between cursor-pointer group hover:-translate-y-1 relative overflow-hidden ${
-                  isCurrent
-                    ? 'border-[#0077b6] ring-2 ring-[#0077b6]/30 bg-blue-50/10'
-                    : 'border-slate-200/90 hover:border-[#0077b6]/60'
-                }`}
-              >
-                {/* Top Colored Accent Stripe */}
-                <div className={`h-1.5 w-full bg-gradient-to-r ${regionGradient}`} />
-
-                <div className="p-5 sm:p-5.5 space-y-3.5">
-                  {/* Top: Icon + Name + Radio/Check indicator */}
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-slate-50 to-blue-50 border border-slate-200 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform shadow-xs">
-                        <MapPin className={`w-5 h-5 ${pinColor}`} />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <h4 className="font-extrabold text-[#03045E] text-base group-hover:text-[#0077b6] transition-colors leading-tight truncate">
-                            {dist.name}
-                          </h4>
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${regionBadge}`}>
-                            {dist.region}
-                          </span>
-                        </div>
-                        <span className="text-[11px] font-medium text-slate-500 mt-0.5 block truncate">
-                          HQ: <strong>{dist.headquarter}</strong> • AP Water Command
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="shrink-0">
-                      {isCurrent ? (
-                        <div className="w-6 h-6 rounded-full bg-[#0077b6] text-white flex items-center justify-center shadow-xs">
-                          <Check className="w-3.5 h-3.5" />
-                        </div>
-                      ) : (
-                        <div className="w-6 h-6 rounded-full border-2 border-slate-300 group-hover:border-[#0077b6] transition-colors flex items-center justify-center">
-                          <span className="w-2 h-2 rounded-full bg-transparent group-hover:bg-[#0077b6]/40 transition-colors"></span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Officer In-Charge Details Box */}
-                  <div className="bg-slate-50/80 p-3 rounded-2xl border border-slate-200/70 space-y-1.5 text-xs group-hover:bg-blue-50/40 transition-colors">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider flex items-center gap-1">
-                        <ShieldCheck className="w-3 tailored text-[#0077b6]" />
-                        <span>{uiText.statutoryNodalOfficer}</span>
-                      </span>
-                      <span className="font-mono text-[9px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                        <span>Active Command</span>
-                      </span>
-                    </div>
-                    <div className="font-extrabold text-slate-900 text-xs sm:text-sm">
-                      {dist.officerInCharge.name}
-                    </div>
-                    <div className="text-[11px] text-slate-600 font-medium truncate">
-                      {dist.officerInCharge.designation}
-                    </div>
-                  </div>
-
-                  {/* Confidential Data Isolation & Statutory Security Panel */}
-                  <div className="bg-gradient-to-br from-slate-50 via-sky-50/20 to-blue-50/40 p-3 rounded-2xl border border-slate-200/80 flex items-center justify-between gap-3 text-xs">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-8 h-8 rounded-xl bg-blue-100/70 border border-blue-200/60 flex items-center justify-center shrink-0 text-[#0077b6]">
-                        <Lock className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 font-mono">
-                            {uiText.dataPrivacy}
-                          </span>
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                        </div>
-                        <p className="text-[11px] font-semibold text-slate-700 truncate">
-                          {uiText.secureBadge}
-                        </p>
-                      </div>
-                    </div>
-                    <span className="text-[9px] font-mono font-bold text-[#0077b6] bg-white px-2 py-0.5 rounded-md border border-blue-200/80 shrink-0 shadow-2xs">
-                      Confidential
-                    </span>
-                  </div>
-                </div>
-
-                {/* Bottom Action Footer */}
-                <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/60 flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-1.5 text-slate-500 font-medium text-[11px]">
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span>{uiText.authRequired}</span>
-                  </div>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleInitiateDistrictLogin(dist);
-                    }}
-                    className="font-extrabold text-xs bg-gradient-to-r from-[#0077b6] to-[#023e8a] hover:from-[#023e8a] hover:to-[#03045e] text-white px-3.5 py-1.5 rounded-xl shadow-xs flex items-center gap-1.5 transition-all cursor-pointer group-hover:scale-102"
-                  >
-                    <Lock className="w-3 h-3 text-amber-300" />
-                    <span>{uiText.enterHub}</span>
-                    <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* ============================================================== */}
-        {/* DUMMY AUTHENTICATION MODAL FOR DISTRICT NODAL OFFICER           */}
-        {/* ============================================================== */}
-        {pendingDistrictAuth && (
-          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4 animate-in fade-in">
-            <div className="bg-white rounded-3xl max-w-lg w-full border border-slate-200 shadow-2xl overflow-hidden">
-              {/* Modal Header */}
-              <div className="bg-gradient-to-r from-[#03045e] via-[#0077b6] to-sky-900 text-white p-5 sm:p-6 relative">
-                <button
-                  onClick={() => setPendingDistrictAuth(null)}
-                  className="absolute right-4 top-4 p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-
-                <div className="flex items-center gap-2 mb-2">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[10px] font-mono font-bold text-sky-200 border border-white/20">
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>STATUTORY COMMAND ACCESS</span>
-                  </span>
-                  <span className="text-[10px] font-mono font-semibold text-amber-300 bg-amber-400/20 px-2 py-0.5 rounded-full border border-amber-300/30">
-                    {uiText.officialBadge}
-                  </span>
-                </div>
-
-                <h3 className="text-xl sm:text-2xl font-black text-white leading-tight">
-                  {pendingDistrictAuth.name} {uiText.loginTitle}
-                </h3>
-                <p className="text-xs text-sky-100 font-medium mt-1">
-                  {uiText.loginSubtitle}
-                </p>
-              </div>
-
-              {/* Officer & District Details Summary */}
-              <div className="p-6 space-y-4">
-                <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 flex items-start gap-3.5">
-                  <div className="w-10 h-10 rounded-xl bg-blue-100/80 border border-blue-200 flex items-center justify-center shrink-0 text-[#0077b6]">
-                    <Building2 className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0 flex-1 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] uppercase font-bold text-slate-400">{uiText.statutoryNodalOfficer}</span>
-                      <span className="font-mono text-[10px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                        District Verified
-                      </span>
-                    </div>
-                    <h4 className="font-extrabold text-slate-900 text-sm mt-0.5">
-                      {pendingDistrictAuth.officerInCharge.name}
-                    </h4>
-                    <p className="text-slate-500 font-medium text-[11px]">
-                      {pendingDistrictAuth.officerInCharge.designation} • HQ: {pendingDistrictAuth.headquarter}
-                    </p>
-                    <p className="text-slate-500 font-mono text-[11px] mt-0.5 flex items-center gap-1">
-                      <Phone className="w-3 h-3 text-slate-400" />
-                      <span>{pendingDistrictAuth.officerInCharge.phone}</span>
-                    </p>
-                  </div>
-                </div>
-
-                {/* Login Form */}
-                <form onSubmit={handleConfirmDistrictLogin} className="space-y-4">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      {uiText.emailLabel}
-                    </label>
-                    <div className="relative">
-                      <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        value={authEmail}
-                        onChange={(e) => setAuthEmail(e.target.value)}
-                        placeholder="officer@water.ap.gov.in"
-                        className="w-full pl-9 pr-4 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-[#0077b6]/30 focus:border-[#0077b6] outline-none font-medium text-slate-800"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <label className="text-xs font-bold text-slate-700">
-                        {uiText.pinLabel}
-                      </label>
-                      <span className="text-[10px] font-mono text-emerald-600 font-bold bg-emerald-50 px-1.5 py-0.5 rounded">
-                        Default: 1234
-                      </span>
-                    </div>
-                    <div className="relative">
-                      <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        type={showAuthPassword ? 'text' : 'password'}
-                        value={authPassword}
-                        onChange={(e) => setAuthPassword(e.target.value)}
-                        placeholder="Enter 4-digit PIN or password"
-                        className="w-full pl-9 pr-10 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-[#0077b6]/30 focus:border-[#0077b6] outline-none font-mono font-bold text-slate-800"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowAuthPassword(!showAuthPassword)}
-                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                      >
-                        {showAuthPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-slate-400 mt-1">
-                      {uiText.pinHint}
-                    </p>
-                  </div>
-
-                  <div className="p-3 bg-amber-50/70 border border-amber-200/60 rounded-xl flex items-center gap-2 text-xs text-amber-800 font-medium">
-                    <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>
-                      Strict Data Isolation: Authenticating locks operational portals strictly to {pendingDistrictAuth.name} data.
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-3 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setPendingDistrictAuth(null)}
-                      className="flex-1 py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-600 font-bold text-xs transition-colors cursor-pointer"
-                    >
-                      {uiText.cancel}
-                    </button>
-                    <button
-                      type="submit"
-                      className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#0077b6] to-[#023e8a] hover:from-[#023e8a] hover:to-[#03045e] text-white font-extrabold text-xs transition-all cursor-pointer shadow-md flex items-center justify-center gap-2 active:scale-98"
-                    >
-                      <LogIn className="w-4 h-4" />
-                      <span>{uiText.authBtn}</span>
-                    </button>
-                  </div>
-                </form>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  // =========================================================================
-  // VIEW 2: DISTRICT OPERATIONAL MODULES & COMMAND PORTALS (image_734aec45.png)
-  // =========================================================================
   return (
     <div className="space-y-6">
       {/* Top Breadcrumb & Navigation Bar */}
@@ -1650,10 +1192,7 @@ export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
           {/* Back button: one level back */}
           {activeTab === 'hub' ? (
             <button
-              onClick={() => {
-                setIsSelectingDistrict(true);
-                setAuthenticatedDistrict(null);
-              }}
+              onClick={() => onBackToHome ? onBackToHome() : null}
               className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#03045E] hover:bg-[#0077B6] text-white text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-98"
               title={uiText.portalHome}
             >
@@ -1664,7 +1203,7 @@ export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
             <button
               onClick={() => setActiveTab('hub')}
               className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#03045E] hover:bg-[#0077B6] text-white text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-98"
-              title={uiText.portalHome}
+              title={uiText.districtCommandStation}
             >
               <ArrowLeft className="w-3.5 h-3.5 text-sky-200" />
               <span>{uiText.back}</span>
@@ -1673,26 +1212,13 @@ export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
 
           <div className="h-5 w-px bg-slate-200 hidden sm:block mx-1"></div>
 
-          {/* Breadcrumb Hierarchy */}
+          {/* Breadcrumb Hierarchy (Strictly scoped to current district) */}
           <button
             onClick={() => onBackToHome ? onBackToHome() : null}
             className="font-semibold text-slate-500 hover:text-[#0077B6] flex items-center gap-1 cursor-pointer transition-colors"
           >
             <Globe className="w-3.5 h-3.5" />
             <span>{uiText.portalHome}</span>
-          </button>
-
-          <span className="text-slate-300">/</span>
-
-          <button
-            onClick={() => {
-              setIsSelectingDistrict(true);
-              setAuthenticatedDistrict(null);
-            }}
-            className="font-semibold text-slate-500 hover:text-[#0077B6] flex items-center gap-1 cursor-pointer transition-colors"
-          >
-            <Building2 className="w-3.5 h-3.5" />
-            <span>{uiText.nodalBreadcrumb}</span>
           </button>
 
           <span className="text-slate-300">/</span>
@@ -1722,21 +1248,33 @@ export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
           )}
         </div>
 
-        {/* Right Section: Custom Beautiful Jump to Dropdown (Strict District Isolation - No cross-district switcher) */}
-        <JumpToDropdown
-          currentValue={activeTab}
-          options={NODAL_FLASHCARDS.map((fc) => ({
-            id: fc.id,
-            title: fc.title,
-            badge: fc.badge,
-            icon: fc.icon,
-            iconBg: fc.iconBg,
-          }))}
-          onSelect={(id) => setActiveTab(id as NodalActiveTab)}
-          hubOptionLabel={currentLang === 'hi' ? 'कार्यकारी कमान हब (सभी 8 मॉड्यूल)' : currentLang === 'te' ? 'ఎగ్జిక్యూటివ్ హబ్ (అన్ని 8 మాడ్యూల్స్)' : 'Executive Hub (All 8 Modules)'}
-          hubOptionId="hub"
-          hubIcon={Building2}
-        />
+        {/* Right Section: Jump to Dropdown + Officer Logout */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <JumpToDropdown
+            currentValue={activeTab}
+            options={NODAL_FLASHCARDS.map((fc) => ({
+              id: fc.id,
+              title: fc.title,
+              badge: fc.badge,
+              icon: fc.icon,
+              iconBg: fc.iconBg,
+            }))}
+            onSelect={(id) => setActiveTab(id as NodalActiveTab)}
+            hubOptionLabel={currentLang === 'hi' ? 'कार्यकारी कमान हब (सभी 8 मॉड्यूल)' : currentLang === 'te' ? 'ఎగ్జిక్యూటివ్ హబ్ (అన్ని 8 మాడ్యూల్స్)' : 'Executive Hub (All 8 Modules)'}
+            hubOptionId="hub"
+            hubIcon={Building2}
+          />
+          {onLogout && (
+            <button
+              onClick={onLogout}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-colors cursor-pointer"
+              title="Sign Out"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Logout</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* ============================================================== */}
@@ -1766,7 +1304,7 @@ export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
                 </h2>
 
                 <p className="text-xs sm:text-sm text-sky-100 font-medium leading-relaxed">
-                  {uiText.officerInCharge}: <strong>{currentDistrictData.officerInCharge.name}</strong> ({currentDistrictData.officerInCharge.designation}) • {currentLang === 'hi' ? 'मुख्यालय' : currentLang === 'te' ? 'హెచ్‌క్యూ' : 'HQ'}: {currentDistrictData.headquarter} • {currentDistrictData.region} {currentLang === 'hi' ? 'क्षेत्र। सख्त जिला डेटा अलगाव सक्रिय।' : currentLang === 'te' ? 'ప్రాంతం. కఠినమైన జిల్లా డేటా ఐసోలేషన్ యాక్టివ్.' : 'Region. Strict jurisdictional data isolation active.'}
+                  {uiText.officerInCharge}: <strong>{officerDisplayName}</strong> ({officerDisplayDesignation}) • {currentLang === 'hi' ? 'मुख्यालय' : currentLang === 'te' ? 'హెచ్‌క్యూ' : 'HQ'}: {currentDistrictData.headquarter} • {currentDistrictData.region} {currentLang === 'hi' ? 'क्षेत्र। सख्त जिला डेटा अलगाव सक्रिय।' : currentLang === 'te' ? 'ప్రాంతం. కఠినమైన జిల్లా డేటా ఐసోలేషన్ యాక్టివ్.' : 'Region. Strict jurisdictional data isolation active.'}
                 </p>
               </div>
 
@@ -1775,7 +1313,7 @@ export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
                 <div className="bg-white/10 backdrop-blur-md border border-white/20 p-3 rounded-2xl text-center min-w-[95px]">
                   <span className="text-[9px] uppercase font-bold text-sky-200 block">{uiText.totalInflow}</span>
                   <span className="text-xl font-black text-amber-300">{totalInflow}</span>
-                  <span className="text-[9px] text-sky-200 block">Supabase</span>
+                  <span className="text-[9px] text-sky-200 block">Live Records</span>
                 </div>
                 <div className="bg-white/10 backdrop-blur-md border border-white/20 p-3 rounded-2xl text-center min-w-[95px]">
                   <span className="text-[9px] uppercase font-bold text-sky-200 block">{uiText.inspection}</span>

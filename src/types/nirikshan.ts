@@ -176,3 +176,46 @@ export interface OfficerContact {
   avatarUrl: string;
   status: 'Active on Field' | 'On Duty' | 'Inspection Dispatch';
 }
+
+export interface NodalOfficerAccount {
+  nodal_officer_id: string;
+  username: string;
+  password: string;
+  full_name: string;
+  designation: string;
+  email: string;
+  phone: string;
+  district: string;
+  headquarter: string;
+  region: 'North Coastal' | 'Coastal Andhra' | 'Rayalaseema';
+  jurisdiction_sub_basin?: string;
+  status: 'Active' | 'Inactive';
+}
+
+export interface StateAdminAccount {
+  admin_id: string;
+  username: string;
+  password: string;
+  full_name: string;
+  designation: string;
+  email: string;
+  phone: string;
+  department?: string;
+  status: 'Active' | 'Inactive';
+}
+
+export interface GovtAuthSession {
+  role: 'admin' | 'nodal' | 'inspector' | 'engineer';
+  username: string;
+  fullName: string;
+  designation: string;
+  district?: string;
+  mandal?: string;
+  nodalOfficerId?: string;
+  inspectorId?: string;
+  workerId?: string;
+  workerType?: string;
+  phone?: string;
+  email?: string;
+}
+

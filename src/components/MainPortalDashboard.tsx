@@ -32,11 +32,6 @@ export const MainPortalDashboard: React.FC<MainPortalDashboardProps> = ({
         <div className="absolute -right-20 -bottom-20 w-80 h-80 rounded-full bg-blue-500/15 blur-3xl pointer-events-none"></div>
 
         <div className="space-y-2.5 max-w-3xl relative z-10">
-          <div className="inline-flex items-center gap-2 bg-white/10 px-3.5 py-1 rounded-full text-xs font-mono text-sky-200 border border-white/15">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span>{t('ecosystemTag')}</span>
-          </div>
-
           <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight leading-tight">
             {t('heroTitle')}
           </h2>

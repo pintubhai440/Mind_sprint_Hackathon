@@ -306,7 +306,7 @@ export const NodalTeamManagementView: React.FC<NodalTeamManagementViewProps> = (
           <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2 mt-0.5">
             <span>District Field Roster</span>
             {isSyncing && (
-              <span title="Syncing with Supabase...">
+              <span title="Syncing live records...">
                 <RefreshCw className="w-4 h-4 text-sky-600 animate-spin" />
               </span>
             )}
@@ -780,9 +780,9 @@ export const NodalTeamManagementView: React.FC<NodalTeamManagementViewProps> = (
                   <Database className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-black text-slate-900">Supabase SQL Roster Generator</h3>
+                  <h3 className="text-lg font-black text-slate-900">SQL Roster Generator</h3>
                   <p className="text-xs text-slate-500">
-                    Seed verified Field Inspectors and Action Workers into your Supabase PostgreSQL database.
+                    Seed verified Field Inspectors and Action Workers into your backend database.
                   </p>
                 </div>
               </div>
@@ -825,7 +825,7 @@ export const NodalTeamManagementView: React.FC<NodalTeamManagementViewProps> = (
             <div className="p-3 bg-blue-50/70 border border-blue-200 rounded-xl text-xs text-blue-900 flex items-start gap-2">
               <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
               <div>
-                <strong>How to run in Supabase:</strong> Copy this SQL snippet, open your Supabase project dashboard, navigate to <strong>SQL Editor</strong>, paste, and click <strong>RUN</strong>. Uses <code>ON CONFLICT DO NOTHING</code> so existing records won't be overwritten.
+                <strong>How to run:</strong> Copy this SQL snippet, open your backend database <strong>SQL Editor</strong>, paste, and click <strong>RUN</strong>. Uses <code>ON CONFLICT DO NOTHING</code> so existing records won't be overwritten.
               </div>
             </div>
 

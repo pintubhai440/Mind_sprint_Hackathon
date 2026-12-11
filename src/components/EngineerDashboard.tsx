@@ -12,7 +12,7 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { CitizenComplaint, WaterBody } from '../types/nirikshan';
+import { CitizenComplaint, GovtAuthSession, WaterBody } from '../types/nirikshan';
 import { EngineerRealSatelliteMap } from './EngineerRealSatelliteMap';
 import { DistrictNodalSatelliteMap } from './nodal/DistrictNodalSatelliteMap';
 import { 
@@ -63,7 +63,8 @@ import {
   Search,
   Droplets,
   ThumbsUp,
-  FileCheck
+  FileCheck,
+  LogOut
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { useLanguage } from '../context/LanguageContext';
@@ -71,7 +72,6 @@ import {
   COMPLETE_AP_ACTION_WORKERS, 
   SupabaseActionWorkerRow 
 } from '../data/allDistrictsTeamData';
-import { WorkerDirectoryHub } from './worker/WorkerDirectoryHub';
 import { isComplaintAssignedToWorker, isDistrictMatch, isWorkerNameMatch } from '../utils/workerFilter';
 import { 
   fetchActionWorkersFromSupabase, 
@@ -84,6 +84,8 @@ export const DEFAULT_AFTER_PHOTO = '/assets/evidence/sluice_gate_cleaned.jpg';
 
 interface EngineerDashboardProps {
   district?: string;
+  govtOfficer?: GovtAuthSession | null;
+  onLogout?: () => void;
   complaints: CitizenComplaint[];
   waterBodies: WaterBody[];
   onAcceptTask: (complaintId: string, beforePhotoUrl: string) => void;
@@ -97,6 +99,8 @@ type DecisionSubView = 'overview' | 'review' | 'accept_guidance' | 'decline_reas
 
 export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
   district,
+  govtOfficer,
+  onLogout,
   complaints,
   waterBodies,
   onAcceptTask,
@@ -118,9 +122,9 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
     return Array.from(byId.values());
   });
 
-  const [isSupabaseLive, setIsSupabaseLive] = useState<boolean>(() => isSupabaseConfigured());
+  const [, setIsSupabaseLive] = useState<boolean>(() => isSupabaseConfigured());
 
-  // Connect live to Supabase public.action_workers
+  // Connect live to public.action_workers
   useEffect(() => {
     let isMounted = true;
 
@@ -158,63 +162,89 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
 
   const allWorkers = workersList;
 
-  // Selected Action Worker State
-  const [selectedWorker, setSelectedWorker] = useState<SupabaseActionWorkerRow>(() => {
-    try {
-      const storedId = localStorage.getItem('nir_current_worker_id');
-      if (storedId) {
-        const found = COMPLETE_AP_ACTION_WORKERS.find((w) => w.worker_id.toLowerCase() === storedId.toLowerCase());
-        if (found) return found;
-      }
-    } catch {}
-    const venkata = COMPLETE_AP_ACTION_WORKERS.find(
-      (w) =>
-        w.worker_id === 'wrk-vzm-01' ||
-        w.name_or_crew?.includes('Venkata Ramana') ||
-        w.contact_person?.includes('Venkata Ramana')
-    );
-    return venkata || COMPLETE_AP_ACTION_WORKERS[0];
-  });
+  // Strictly locked to authenticated Action Worker from GovtAuthSession
+  const buildSynthesizedWorker = (session: GovtAuthSession): SupabaseActionWorkerRow => {
+    const dist = session.district || district || 'Vizianagaram';
+    return {
+      worker_id: session.workerId || 'MW-001',
+      username: session.username,
+      name_or_crew: session.fullName || 'Action Worker',
+      name_or_crew_type: session.fullName || 'Action Worker',
+      type: (session.workerType as SupabaseActionWorkerRow['type']) || 'Crew',
+      contact_person: session.designation?.split('•')[1]?.trim() || session.fullName || 'Action Worker',
+      phone: session.phone || '+91 90000 20001',
+      skills: 'waste cleaning;desilting',
+      service_areas: session.mandal || dist,
+      district: dist,
+      availability: 'Available',
+      languages: 'Telugu',
+      status: 'Active',
+      open_tasks: 0,
+      tasks_declined: 0,
+      no_response: 0,
+      added_on: '2025-11-20',
+    };
+  };
 
-  // Sync selectedWorker if refreshed from live Supabase table
-  useEffect(() => {
-    if (selectedWorker?.worker_id && workersList.length > 0) {
-      const liveMatch = workersList.find(
-        (w) => w.worker_id.toLowerCase() === selectedWorker.worker_id.toLowerCase()
-      );
-      if (liveMatch && JSON.stringify(liveMatch) !== JSON.stringify(selectedWorker)) {
-        setSelectedWorker(liveMatch);
-      }
+  const resolveWorkerForSession = useMemo(() => {
+    if (govtOfficer?.role === 'engineer') {
+      const byId = govtOfficer.workerId
+        ? workersList.find((w) => w.worker_id.toLowerCase() === govtOfficer.workerId!.toLowerCase())
+        : undefined;
+      if (byId) return byId;
+
+      const byUser = govtOfficer.username
+        ? workersList.find((w) => w.username && w.username.toLowerCase() === govtOfficer.username.toLowerCase())
+        : undefined;
+      if (byUser) return byUser;
+
+      return buildSynthesizedWorker(govtOfficer);
     }
-  }, [workersList, selectedWorker]);
+    return workersList[0] || COMPLETE_AP_ACTION_WORKERS[0];
+  }, [govtOfficer, workersList, district]);
 
-  // Toggle between Directory Selection Hub (flashcards for all workers) and Active Workstation
-  const [isSelectingWorker, setIsSelectingWorker] = useState<boolean>(true);
+  const [selectedWorker, setSelectedWorker] = useState<SupabaseActionWorkerRow>(
+    resolveWorkerForSession
+  );
 
-  // Sync breadcrumb & smart back button in parent
+  useEffect(() => {
+    setSelectedWorker(resolveWorkerForSession);
+  }, [resolveWorkerForSession]);
+
+  // Handle Sign Out -> Clear Govt session cleanly
+  const handleLogout = () => {
+    try {
+      localStorage.removeItem('nir_current_worker_id');
+    } catch {}
+    if (onLogout) {
+      onLogout();
+    }
+  };
+
+  // Sync breadcrumb in parent (always directly on worker's workstation)
   const lastReportedViewRef = useRef<{ isDirectory: boolean; workerId: string | null }>({
-    isDirectory: !isSelectingWorker,
+    isDirectory: true,
     workerId: null,
   });
 
   useEffect(() => {
-    const currentId = isSelectingWorker ? null : (selectedWorker?.worker_id || null);
+    const currentId = selectedWorker?.worker_id || null;
     if (
-      lastReportedViewRef.current.isDirectory !== isSelectingWorker ||
+      lastReportedViewRef.current.isDirectory !== false ||
       lastReportedViewRef.current.workerId !== currentId
     ) {
       lastReportedViewRef.current = {
-        isDirectory: isSelectingWorker,
+        isDirectory: false,
         workerId: currentId,
       };
       if (onViewChange) {
         onViewChange({
-          isDirectory: isSelectingWorker,
-          worker: isSelectingWorker ? null : selectedWorker,
+          isDirectory: false,
+          worker: selectedWorker,
         });
       }
     }
-  }, [isSelectingWorker, selectedWorker, onViewChange]);
+  }, [selectedWorker, onViewChange]);
 
   // Active top navigation tab
   const [activeTab, setActiveTab] = useState<WorkerTab>('assigned');
@@ -1010,66 +1040,8 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
         </div>
       </div>
 
-      <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
-        <button
-          onClick={() => {
-            const venkata = allWorkers.find(
-              (w) =>
-                w.worker_id === 'wrk-vzm-01' ||
-                w.name_or_crew?.includes('Venkata Ramana') ||
-                w.contact_person?.includes('Venkata Ramana')
-            );
-            if (venkata) {
-              setSelectedWorker(venkata);
-              try {
-                localStorage.setItem('nir_current_worker_id', venkata.worker_id);
-              } catch {}
-            }
-          }}
-          className="w-full sm:w-auto px-5 py-3 bg-[#0077B6] hover:bg-[#03045E] text-white rounded-xl text-xs font-black transition-all cursor-pointer shadow-md flex items-center justify-center gap-2 active:scale-98"
-        >
-          <Wrench className="w-4 h-4 text-sky-200" />
-          <span>
-            {currentLang === 'hi'
-              ? 'Er. T. Venkata Ramana पर स्विच करें (सक्रिय आदेश)'
-              : currentLang === 'te'
-              ? 'Er. T. Venkata Ramana కు మారండి (క్రియాశీల ఆర్డర్లు)'
-              : 'Switch to Er. T. Venkata Ramana (Active Remediation Orders)'}
-          </span>
-        </button>
-        <button
-          onClick={() => setIsSelectingWorker(true)}
-          className="w-full sm:w-auto px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer border border-slate-300 flex items-center justify-center gap-2"
-        >
-          <Users className="w-4 h-4 text-slate-600" />
-          <span>
-            {currentLang === 'hi' ? 'पूरी वर्कर डायरेक्टरी खोलें' : currentLang === 'te' ? 'పూర్తి వర్కర్ డైరెక్టరీ తెరవండి' : 'Open Full Worker Directory'}
-          </span>
-        </button>
-      </div>
     </div>
   );
-
-  // If in Directory selection mode, show the Directory Hub with flashcards for all workers across AP
-  if (isSelectingWorker) {
-    return (
-      <WorkerDirectoryHub
-        district={district}
-        workers={allWorkers}
-        complaints={complaints}
-        selectedWorkerId={selectedWorker.worker_id}
-        isSupabaseLive={isSupabaseLive}
-        onBack={() => setIsSelectingWorker(false)}
-        onSelectWorker={(worker) => {
-          setSelectedWorker(worker);
-          setIsSelectingWorker(false);
-          try {
-            localStorage.setItem('nir_current_worker_id', worker.worker_id);
-          } catch {}
-        }}
-      />
-    );
-  }
 
   return (
     <div className="w-full font-['Plus_Jakarta_Sans',sans-serif] text-slate-800 space-y-5 pb-16">
@@ -1136,19 +1108,8 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
             </div>
           </div>
 
-          {/* Action Buttons: Directory & Audio Briefing */}
+          {/* Action Buttons: Audio Briefing & Sign Out */}
           <div className="flex items-center gap-2 flex-wrap">
-            <button
-              onClick={() => setIsSelectingWorker(true)}
-              className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs"
-              title="Return to Action Worker Directory Hub"
-            >
-              <Users className="w-3.5 h-3.5 text-slate-600" />
-              <span>
-                {currentLang === 'hi' ? 'वर्कर डायरेक्टरी' : currentLang === 'te' ? 'వర్కర్ డైరెక్టరీ' : 'Directory'} ({selectedWorker.worker_id})
-              </span>
-            </button>
-
             <button
               onClick={() =>
                 speakText(
@@ -1162,6 +1123,17 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                 {currentLang === 'hi' ? 'कार्य सुनें' : currentLang === 'te' ? 'పనులను వినండి' : 'Listen to Tasks'}
               </span>
             </button>
+
+            {onLogout && (
+              <button
+                onClick={handleLogout}
+                className="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs"
+                title={currentLang === 'hi' ? 'लॉग आउट' : currentLang === 'te' ? 'లాగ్ అవుట్' : 'Sign Out'}
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>{currentLang === 'hi' ? 'लॉग आउट' : currentLang === 'te' ? 'లాగ్ అవుట్' : 'Sign Out'}</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -1531,13 +1503,6 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                       >
                         <Layers className="w-3.5 h-3.5" />
                         <span>Open Cadastral Map (Tab 4) ➔</span>
-                      </button>
-                      <button
-                        onClick={() => setIsSelectingWorker(true)}
-                        className="px-4 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
-                      >
-                        <Users className="w-3.5 h-3.5" />
-                        <span>Switch Worker</span>
                       </button>
                     </div>
                   </div>
@@ -2455,14 +2420,6 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                     <span>Open {selectedWorker.district} GIS Cadastral Map (Tab 4) ➔</span>
                   </button>
                 )}
-
-                <button
-                  onClick={() => setIsSelectingWorker(true)}
-                  className="w-full sm:w-auto px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer border border-slate-200 flex items-center justify-center gap-2"
-                >
-                  <Users className="w-3.5 h-3.5" />
-                  <span>Switch Action Worker</span>
-                </button>
               </div>
             </div>
           </div>

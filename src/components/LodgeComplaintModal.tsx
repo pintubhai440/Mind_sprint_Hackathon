@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import L from 'leaflet';
-import { CitizenComplaint } from '../types/nirikshan';
+import { CitizenComplaint, GovtAuthSession } from '../types/nirikshan';
 import { useLanguage } from '../context/LanguageContext';
 import { ANDHRA_PRADESH_26_DISTRICTS } from '../data/andhraDistrictsData';
 import { 
@@ -23,7 +23,8 @@ import {
   KeyRound,
   Sparkles,
   ArrowRight,
-  ShieldAlert
+  ShieldAlert,
+  LogOut
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -33,6 +34,8 @@ interface LodgeComplaintModalProps {
   onComplaintSubmitted: (complaint: CitizenComplaint) => void;
   currentUser?: { name: string; phone: string } | null;
   isLoggedIn?: boolean;
+  govtSession?: GovtAuthSession | null;
+  onGovtLogout?: () => void;
   onOpenLoginModal?: () => void;
   onLoginSuccess?: (userData: { name: string; phone: string }) => void;
 }
@@ -190,6 +193,8 @@ export const LodgeComplaintModal: React.FC<LodgeComplaintModalProps> = ({
   onComplaintSubmitted,
   currentUser,
   isLoggedIn = false,
+  govtSession = null,
+  onGovtLogout,
   onOpenLoginModal,
   onLoginSuccess,
 }) => {
@@ -591,6 +596,10 @@ export const LodgeComplaintModal: React.FC<LodgeComplaintModalProps> = ({
   // Handle Quick Inline OTP Login
   const handleRequestInlineOtp = (e: React.FormEvent) => {
     e.preventDefault();
+    if (govtSession) {
+      setInlineError('Government session is active. Please logout from the Government account first.');
+      return;
+    }
     if (!inlineName.trim()) {
       setInlineError('Please enter your full citizen name');
       return;
@@ -610,6 +619,10 @@ export const LodgeComplaintModal: React.FC<LodgeComplaintModalProps> = ({
 
   const handleVerifyInlineOtp = (e: React.FormEvent) => {
     e.preventDefault();
+    if (govtSession) {
+      setInlineError('Government session is active. Please logout from the Government account first.');
+      return;
+    }
     setInlineLoading(true);
     setInlineError('');
 
@@ -841,6 +854,32 @@ export const LodgeComplaintModal: React.FC<LodgeComplaintModalProps> = ({
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
+              </div>
+            ) : govtSession ? (
+              <div className="bg-amber-50 border-2 border-amber-200 rounded-2xl p-4 sm:p-5 space-y-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+                    <Lock className="w-4 h-4" />
+                  </div>
+                  <div className="space-y-1">
+                    <h4 className="font-extrabold text-sm text-amber-950">
+                      Government Session Active ({govtSession.fullName})
+                    </h4>
+                    <p className="text-xs text-amber-900 leading-relaxed">
+                      Normal User citizen login is blocked while a Government Official is signed in. Please logout from your Government account first to sign in as a citizen.
+                    </p>
+                  </div>
+                </div>
+                {onGovtLogout && (
+                  <button
+                    type="button"
+                    onClick={onGovtLogout}
+                    className="w-full py-2.5 px-4 bg-[#E63946] hover:bg-rose-700 text-white text-xs font-extrabold rounded-xl shadow-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    <span>Logout Government Account</span>
+                  </button>
+                )}
               </div>
             ) : (
               /* Inline Mobile OTP Form for Instant Frictionless Login */

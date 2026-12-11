@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { UserRoleType } from '../types/nirikshan';
+import React, { useEffect } from 'react';
+import { GovtAuthSession, UserRoleType } from '../types/nirikshan';
 import { useLanguage } from '../context/LanguageContext';
 import { 
   X, 
@@ -9,11 +9,7 @@ import {
   Wrench, 
   ShieldCheck, 
   Globe, 
-  MapPin, 
   LogOut, 
-  ChevronRight, 
-  ChevronDown,
-  CheckCircle2,
   Lock,
   LogIn
 } from 'lucide-react';
@@ -25,6 +21,8 @@ interface NirikshanSlideDrawerProps {
   onSelectRole: (role: UserRoleType) => void;
   currentUser: { name: string; phone: string } | null;
   onLogout: () => void;
+  govtSession?: GovtAuthSession | null;
+  onGovtLogout?: () => void;
   onOpenLodgeModal?: () => void;
   onOpenDirectoryModal?: () => void;
   selectedNodalDistrict: string;
@@ -43,14 +41,11 @@ export const NirikshanSlideDrawer: React.FC<NirikshanSlideDrawerProps> = ({
   onSelectRole,
   currentUser,
   onLogout,
-  selectedNodalDistrict,
-  onSelectNodalDistrict,
-  isLoggedIn = false,
+  govtSession,
+  onGovtLogout,
   onOpenLogin,
-  onOpenSupabaseModal,
 }) => {
   const { language, t } = useLanguage();
-  const [isNodalExpanded, setIsNodalExpanded] = useState(true);
 
   // Close on Escape key press
   useEffect(() => {
@@ -70,24 +65,10 @@ export const NirikshanSlideDrawer: React.FC<NirikshanSlideDrawerProps> = ({
     onClose();
   };
 
-  const handleDistrictSelect = (district: string) => {
-    onSelectNodalDistrict(district);
-    if (district === 'Vizianagaram') {
-      onSelectRole('nodal_vizianagaram');
-    } else if (district === 'Parvathipuram Manyam') {
-      onSelectRole('nodal_parvathipuram');
-    } else if (district === 'Visakhapatnam') {
-      onSelectRole('nodal_visakhapatnam');
-    } else {
-      onSelectRole('nodal_vizianagaram');
-    }
-    onClose();
-  };
-
-  const isNodalActive = 
-    currentRole === 'nodal_vizianagaram' || 
-    currentRole === 'nodal_parvathipuram' || 
-    currentRole === 'nodal_visakhapatnam';
+  const hasAdminAccess = govtSession?.role === 'admin';
+  const hasNodalAccess = govtSession?.role === 'nodal' && Boolean(govtSession.district);
+  const hasInspectorAccess = govtSession?.role === 'inspector' && Boolean(govtSession.inspectorId);
+  const hasWorkerAccess = govtSession?.role === 'engineer' && Boolean(govtSession.workerId);
 
   return (
     <div className="fixed inset-0 z-[99999] overflow-hidden font-['Plus_Jakarta_Sans',sans-serif]">
@@ -126,7 +107,46 @@ export const NirikshanSlideDrawer: React.FC<NirikshanSlideDrawerProps> = ({
               </button>
             </div>
 
-            {/* User Profile Card (Compact) */}
+            {/* Active Government Session Card (When Govt Official Signed In) */}
+            {govtSession && (
+              <div className="mt-2.5 p-2 px-3 rounded-xl bg-emerald-500/20 border border-emerald-300/40 backdrop-blur-xs flex items-center justify-between gap-2.5 relative z-10">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-400 text-[#03045E] font-extrabold flex items-center justify-center text-xs shadow-xs shrink-0">
+                    <ShieldCheck className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="text-xs font-bold text-white leading-tight truncate">
+                      {govtSession.fullName}
+                    </h4>
+                    <p className="text-[10px] text-emerald-200 font-mono truncate">
+                      {govtSession.role === 'nodal' && govtSession.district
+                        ? `Nodal Officer • ${govtSession.district}`
+                        : govtSession.role === 'inspector'
+                        ? `Field Inspector • ${govtSession.district || govtSession.inspectorId}`
+                        : govtSession.role === 'engineer'
+                        ? `Action Worker • ${govtSession.district || govtSession.workerId}`
+                        : govtSession.designation}
+                    </p>
+                  </div>
+                </div>
+
+                {onGovtLogout && (
+                  <button
+                    onClick={() => {
+                      onGovtLogout();
+                      onClose();
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-[#E63946] hover:bg-rose-600 text-white text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer shadow-xs shrink-0 active:scale-95"
+                    title="Govt. Logout"
+                  >
+                    <LogOut className="w-3 h-3" />
+                    <span>{t('logout', 'Logout')}</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Citizen Profile Card (Public Use) */}
             {currentUser ? (
               <div className="mt-2.5 p-2 px-3 rounded-xl bg-white/15 border border-white/20 backdrop-blur-xs flex items-center justify-between gap-2.5 relative z-10">
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -138,7 +158,7 @@ export const NirikshanSlideDrawer: React.FC<NirikshanSlideDrawerProps> = ({
                       {currentUser.name || t('verifiedCitizen', 'Verified Citizen')}
                     </h4>
                     <p className="text-[11px] text-[#CAF0F8] font-mono truncate">
-                      {currentUser.phone ? `+91 ${currentUser.phone}` : ''}
+                      {currentUser.phone ? `Citizen • +91 ${currentUser.phone}` : 'Citizen'}
                     </p>
                   </div>
                 </div>
@@ -155,15 +175,15 @@ export const NirikshanSlideDrawer: React.FC<NirikshanSlideDrawerProps> = ({
                   <span>{t('logout', 'Logout')}</span>
                 </button>
               </div>
-            ) : (
+            ) : !govtSession ? (
               /* Unauthenticated Quick Info */
               <div className="mt-2.5 p-2 px-3 rounded-xl bg-white/15 border border-white/20 backdrop-blur-xs flex items-center justify-between gap-2 relative z-10">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="w-5 h-5 rounded-md bg-amber-400/20 text-amber-300 flex items-center justify-center text-xs shrink-0">
-                    <Lock className="w-3 h-3" />
+                    <User className="w-3 h-3" />
                   </span>
                   <p className="text-[11px] text-white font-medium truncate">
-                    {language === 'hi' ? 'सरकारी कर्मचारी? लॉगिन करें' : language === 'te' ? 'ప్రభుత్వ ఉద్యోగి? లాగిన్ అవ్వండి' : 'Govt. employee? Sign in'}
+                    {language === 'hi' ? 'यूज़र या सरकारी लॉगिन' : language === 'te' ? 'యూజర్ లేదా ప్రభుత్వ లాగిన్' : 'Portal Login (User / Govt)'}
                   </p>
                 </div>
                 {onOpenLogin && (
@@ -179,7 +199,7 @@ export const NirikshanSlideDrawer: React.FC<NirikshanSlideDrawerProps> = ({
                   </button>
                 )}
               </div>
-            )}
+            ) : null}
           </div>
 
           {/* ============================================================== */}
@@ -302,7 +322,7 @@ export const NirikshanSlideDrawer: React.FC<NirikshanSlideDrawerProps> = ({
                       <h5 className="text-xs sm:text-[13px] font-bold leading-tight truncate">
                         {t('roleAdmin', 'State Admin')}
                       </h5>
-                      {!isLoggedIn && (
+                      {!hasAdminAccess && (
                         <span title="Govt. Login Required" className="inline-flex">
                           <Lock className="w-3 h-3 text-amber-600 shrink-0" />
                         </span>
@@ -340,14 +360,16 @@ export const NirikshanSlideDrawer: React.FC<NirikshanSlideDrawerProps> = ({
                       <h5 className="text-xs sm:text-[13px] font-bold leading-tight truncate">
                         {t('roleNodal', 'Nodal Officer')}
                       </h5>
-                      {!isLoggedIn && (
+                      {!hasNodalAccess && (
                         <span title="Govt. Login Required" className="inline-flex">
                           <Lock className="w-3 h-3 text-amber-600 shrink-0" />
                         </span>
                       )}
                     </div>
                     <p className={`text-[11px] mt-0.5 truncate ${currentRole === 'nodal' || currentRole.startsWith('nodal_') ? 'text-blue-100' : 'text-slate-500'}`}>
-                      {t('roleNodalDesc', 'District In-Charge (26 Circles)')}
+                      {hasNodalAccess && govtSession?.district
+                        ? `${govtSession.district} District Command`
+                        : t('roleNodalDesc', 'Assigned District Command')}
                     </p>
                   </div>
                 </div>
@@ -378,14 +400,16 @@ export const NirikshanSlideDrawer: React.FC<NirikshanSlideDrawerProps> = ({
                       <h5 className="text-xs sm:text-[13px] font-bold leading-tight truncate">
                         {t('roleInspector', 'Field Inspector')}
                       </h5>
-                      {!isLoggedIn && (
+                      {!hasInspectorAccess && (
                         <span title="Govt. Login Required" className="inline-flex">
                           <Lock className="w-3 h-3 text-amber-600 shrink-0" />
                         </span>
                       )}
                     </div>
                     <p className={`text-[11px] mt-0.5 truncate ${currentRole === 'inspector' ? 'text-emerald-100' : 'text-slate-500'}`}>
-                      {t('roleInspectorDesc', 'TDS Machine, Waste Log & Photos')}
+                      {hasInspectorAccess && govtSession?.district
+                        ? `${govtSession.fullName} • ${govtSession.district}`
+                        : t('roleInspectorDesc', 'TDS Machine, Waste Log & Photos')}
                     </p>
                   </div>
                 </div>
@@ -416,14 +440,16 @@ export const NirikshanSlideDrawer: React.FC<NirikshanSlideDrawerProps> = ({
                       <h5 className="text-xs sm:text-[13px] font-bold leading-tight truncate">
                         {t('roleEngineer', 'Action Worker')}
                       </h5>
-                      {!isLoggedIn && (
+                      {!hasWorkerAccess && (
                         <span title="Govt. Login Required" className="inline-flex">
                           <Lock className="w-3 h-3 text-amber-600 shrink-0" />
                         </span>
                       )}
                     </div>
                     <p className={`text-[11px] mt-0.5 truncate ${currentRole === 'engineer' ? 'text-amber-100' : 'text-slate-500'}`}>
-                      {t('roleEngineerDesc', 'Strict Deadlines & Proof Upload')}
+                      {hasWorkerAccess && govtSession?.district
+                        ? `${govtSession.fullName} • ${govtSession.district}`
+                        : t('roleEngineerDesc', 'Strict Deadlines & Proof Upload')}
                     </p>
                   </div>
                 </div>

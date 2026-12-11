@@ -1,8 +1,16 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { CitizenComplaint } from '../types/nirikshan';
+import { CitizenComplaint, GovtAuthSession, NodalOfficerAccount, StateAdminAccount } from '../types/nirikshan';
 import { DepartmentalPersonnel, INITIAL_DEPARTMENTAL_PERSONNEL } from '../data/stateAdminData';
 import { TeamMemberProfile, getDistrictTeamProfiles } from '../data/nodalOfficerData';
-import { SupabaseActionWorkerRow } from '../data/allDistrictsTeamData';
+import {
+  COMPLETE_AP_FIELD_INSPECTORS,
+  COMPLETE_AP_ACTION_WORKERS,
+  SupabaseActionWorkerRow,
+  SupabaseFieldInspectorRow,
+  getInspectorDefaultUsername,
+  getWorkerDefaultUsername,
+} from '../data/allDistrictsTeamData';
+import { INITIAL_NODAL_OFFICERS } from '../data/nodalOfficersData';
 
 // Support Vite import.meta.env, window globals, and safe browser localStorage (which never touches git)
 export const getStoredSupabaseConfig = () => {
@@ -989,11 +997,19 @@ export async function saveFieldInspectorToSupabase(profile: TeamMemberProfile, d
   try {
     const districtShort = districtName.slice(0, 3).toUpperCase();
     const mandalName = profile.assignedMandals[0] || 'Central';
+    const generatedEmail = profile.email || `${profile.name.toLowerCase().replace(/[^a-z0-9]/g, '.')}@example.org`;
+    const generatedUsername = getInspectorDefaultUsername({
+      email: generatedEmail,
+      full_name: profile.name,
+      inspector_id: profile.employeeCode,
+    });
     const row = {
       inspector_id: profile.employeeCode,
+      username: generatedUsername,
+      password: `${generatedUsername}@neer`,
       full_name: profile.name,
       phone: profile.phone,
-      email: profile.email || `${profile.name.toLowerCase().replace(/[^a-z0-9]/g, '.')}@example.org`,
+      email: generatedEmail,
       district: districtName,
       mandal: mandalName,
       nodal_officer_id: `NO-${districtShort}-01`,
@@ -1032,8 +1048,15 @@ export async function saveActionWorkerToSupabase(profile: TeamMemberProfile, dis
   try {
     const serviceAreas = profile.assignedMandals.join(';') || districtName;
     const workerType = profile.workerType || 'Crew';
+    const generatedUsername = getWorkerDefaultUsername({
+      contact_person: profile.contactPerson || profile.name,
+      name_or_crew: profile.name,
+      worker_id: profile.employeeCode,
+    });
     const row: any = {
       worker_id: profile.employeeCode,
+      username: generatedUsername,
+      password: `${generatedUsername}@neer`,
       name_or_crew: profile.name,
       type: workerType,
       contact_person: profile.contactPerson || profile.name,
@@ -1088,12 +1111,24 @@ export function subscribeToDistrictTeam(onTeamChanged: () => void): () => void {
  * Maps a database row from public.action_workers into SupabaseActionWorkerRow
  */
 export function mapRowToActionWorker(row: any): SupabaseActionWorkerRow {
+  const workerId = String(row.worker_id || row.id || '');
+  const nameOrCrew = String(row.name_or_crew || row.name_or_crew_type || row.contact_person || 'Action Worker');
+  const contactPerson = String(row.contact_person || row.name_or_crew || 'Lead Officer');
+  const derivedUsername = getWorkerDefaultUsername({
+    username: row.username ? String(row.username) : undefined,
+    contact_person: contactPerson,
+    name_or_crew: nameOrCrew,
+    worker_id: workerId,
+  });
+
   return {
-    worker_id: String(row.worker_id || row.id),
-    name_or_crew: String(row.name_or_crew || row.name_or_crew_type || row.contact_person || 'Action Worker'),
-    name_or_crew_type: String(row.name_or_crew || row.name_or_crew_type || row.contact_person || 'Action Worker'),
+    worker_id: workerId,
+    username: derivedUsername,
+    password: row.password ? String(row.password) : `${derivedUsername}@neer`,
+    name_or_crew: nameOrCrew,
+    name_or_crew_type: nameOrCrew,
     type: (row.type || 'Crew') as 'Crew' | 'Contractor' | 'Engineer' | 'Individual',
-    contact_person: String(row.contact_person || row.name_or_crew || 'Lead Officer'),
+    contact_person: contactPerson,
     phone: String(row.phone || '+91 90000 20001'),
     skills: String(row.skills || 'waste cleaning;desilting'),
     service_areas: String(row.service_areas || row.district || 'Andhra Pradesh'),
@@ -1174,4 +1209,524 @@ export function subscribeToActionWorkers(onChanged: () => void): () => void {
     client.removeChannel(channel);
   };
 }
+
+export function mapRowToNodalOfficer(row: any): NodalOfficerAccount {
+  return {
+    nodal_officer_id: String(row.nodal_officer_id || row.id || ''),
+    username: String(row.username || '').trim(),
+    password: String(row.password || ''),
+    full_name: String(row.full_name || row.name || 'District Nodal Officer'),
+    designation: String(row.designation || 'District Nodal Officer'),
+    email: String(row.email || ''),
+    phone: String(row.phone || ''),
+    district: String(row.district || ''),
+    headquarter: String(row.headquarter || row.district || ''),
+    region: (row.region || 'North Coastal') as NodalOfficerAccount['region'],
+    jurisdiction_sub_basin: row.jurisdiction_sub_basin || undefined,
+    status: String(row.status || 'Active').toLowerCase() === 'inactive' ? 'Inactive' : 'Active',
+  };
+}
+
+export async function fetchNodalOfficersFromSupabase(): Promise<NodalOfficerAccount[]> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return INITIAL_NODAL_OFFICERS;
+  }
+
+  try {
+    const { data, error } = await client
+      .from('nodal_officers')
+      .select('*');
+
+    if (!error && Array.isArray(data) && data.length > 0) {
+      return data.map(mapRowToNodalOfficer);
+    }
+  } catch (err) {
+    console.warn('[DB] Falling back to local nodal officers registry:', err);
+  }
+
+  return INITIAL_NODAL_OFFICERS;
+}
+
+export async function authenticateNodalOfficerFromSupabase(
+  usernameInput: string,
+  passwordInput: string
+): Promise<{ success: boolean; officer?: NodalOfficerAccount; error?: string }> {
+  const cleanUser = usernameInput.trim().toLowerCase();
+  const cleanPass = passwordInput.trim();
+
+  if (!cleanUser || !cleanPass) {
+    return { success: false, error: 'Please enter both username and password.' };
+  }
+
+  const client = getSupabaseClient();
+  if (client) {
+    try {
+      const { data, error } = await client
+        .from('nodal_officers')
+        .select('*');
+
+      if (!error && Array.isArray(data) && data.length > 0) {
+        const match = data.find((row: any) => {
+          const u = String(row.username || '').trim().toLowerCase();
+          const e = String(row.email || '').trim().toLowerCase();
+          const id = String(row.nodal_officer_id || '').trim().toLowerCase();
+          return u === cleanUser || (e !== '' && e === cleanUser) || (id !== '' && id === cleanUser);
+        });
+
+        if (!match) {
+          return { success: false, error: 'Invalid username or password.' };
+        }
+        if (String(match.status || 'Active').toLowerCase() === 'inactive') {
+          return { success: false, error: 'This officer account is currently inactive.' };
+        }
+        if (String(match.password || '').trim() !== cleanPass) {
+          return { success: false, error: 'Invalid username or password.' };
+        }
+
+        return { success: true, officer: mapRowToNodalOfficer(match) };
+      }
+    } catch (err) {
+      console.warn('[DB] Nodal officer auth query fallback:', err);
+    }
+  }
+
+  // Fallback to local registry when remote table is not yet seeded/configured
+  const localMatch = INITIAL_NODAL_OFFICERS.find((o) => {
+    const u = o.username.trim().toLowerCase();
+    const e = o.email.trim().toLowerCase();
+    const id = o.nodal_officer_id.trim().toLowerCase();
+    return u === cleanUser || e === cleanUser || id === cleanUser;
+  });
+
+  if (!localMatch || localMatch.password !== cleanPass) {
+    return { success: false, error: 'Invalid username or password.' };
+  }
+  if (localMatch.status === 'Inactive') {
+    return { success: false, error: 'This officer account is currently inactive.' };
+  }
+
+  return { success: true, officer: localMatch };
+}
+
+export const INITIAL_STATE_ADMINS: StateAdminAccount[] = [
+  {
+    admin_id: 'SA-AP-01',
+    username: 'admin',
+    password: 'admin@neer',
+    full_name: 'State Water Administrator',
+    designation: 'Commissioner & State Admin (AP Water Resources)',
+    email: 'admin@water.ap.gov.in',
+    phone: '+91 94400 10001',
+    department: 'Govt. of Andhra Pradesh • Water Resources Department',
+    status: 'Active',
+  },
+  {
+    admin_id: 'SA-AP-02',
+    username: 'admin@nir.com',
+    password: '1234',
+    full_name: 'State Water Administrator (Primary)',
+    designation: 'State Administrator (AP Water Resources)',
+    email: 'admin@nir.com',
+    phone: '+91 94400 10002',
+    department: 'Govt. of Andhra Pradesh • Water Resources Department',
+    status: 'Active',
+  },
+];
+
+export function mapRowToStateAdmin(row: any): StateAdminAccount {
+  return {
+    admin_id: String(row.admin_id || row.id || ''),
+    username: String(row.username || '').trim(),
+    password: String(row.password || ''),
+    full_name: String(row.full_name || row.name || 'State Water Administrator'),
+    designation: String(row.designation || 'State Administrator (AP Water Resources)'),
+    email: String(row.email || ''),
+    phone: String(row.phone || ''),
+    department: row.department ? String(row.department) : undefined,
+    status: String(row.status || 'Active').toLowerCase() === 'inactive' ? 'Inactive' : 'Active',
+  };
+}
+
+export async function authenticateStateAdminFromSupabase(
+  usernameInput: string,
+  passwordInput: string
+): Promise<{ success: boolean; admin?: StateAdminAccount; error?: string }> {
+  const cleanUser = usernameInput.trim().toLowerCase();
+  const cleanPass = passwordInput.trim();
+
+  if (!cleanUser || !cleanPass) {
+    return { success: false, error: 'Please enter both username and password.' };
+  }
+
+  const client = getSupabaseClient();
+  if (client) {
+    try {
+      const { data, error } = await client
+        .from('state_admins')
+        .select('*');
+
+      if (!error && Array.isArray(data) && data.length > 0) {
+        const match = data.find((row: any) => {
+          const u = String(row.username || '').trim().toLowerCase();
+          const e = String(row.email || '').trim().toLowerCase();
+          const id = String(row.admin_id || '').trim().toLowerCase();
+          return u === cleanUser || (e !== '' && e === cleanUser) || (id !== '' && id === cleanUser);
+        });
+
+        if (!match) {
+          return { success: false, error: 'Invalid official username or password.' };
+        }
+        if (String(match.status || 'Active').toLowerCase() === 'inactive') {
+          return { success: false, error: 'This administrator account is currently inactive.' };
+        }
+        if (String(match.password || '').trim() !== cleanPass) {
+          return { success: false, error: 'Invalid official username or password.' };
+        }
+
+        return { success: true, admin: mapRowToStateAdmin(match) };
+      }
+    } catch (err) {
+      console.warn('[DB] State admin auth query fallback:', err);
+    }
+  }
+
+  const localMatch = INITIAL_STATE_ADMINS.find((a) => {
+    const u = a.username.trim().toLowerCase();
+    const e = a.email.trim().toLowerCase();
+    const id = a.admin_id.trim().toLowerCase();
+    return u === cleanUser || e === cleanUser || id === cleanUser;
+  });
+
+  if (!localMatch || localMatch.password !== cleanPass) {
+    return { success: false, error: 'Invalid official username or password.' };
+  }
+  if (localMatch.status === 'Inactive') {
+    return { success: false, error: 'This administrator account is currently inactive.' };
+  }
+
+  return { success: true, admin: localMatch };
+}
+
+export function mapRowToFieldInspector(row: any): SupabaseFieldInspectorRow {
+  const inspectorId = String(row.inspector_id || row.id || '');
+  const email = String(row.email || 'inspector@water.ap.gov.in');
+  const fullName = String(row.full_name || row.name || 'Field Inspector');
+  const derivedUsername = getInspectorDefaultUsername({
+    username: row.username ? String(row.username) : undefined,
+    email,
+    full_name: fullName,
+    inspector_id: inspectorId,
+  });
+
+  return {
+    inspector_id: inspectorId,
+    username: derivedUsername,
+    password: row.password ? String(row.password) : `${derivedUsername}@neer`,
+    full_name: fullName,
+    phone: String(row.phone || '+91 94401 22334'),
+    email,
+    district: String(row.district || 'Vizianagaram'),
+    mandal: String(row.mandal || 'Central'),
+    nodal_officer_id: String(row.nodal_officer_id || 'NO-VZM-01'),
+    languages: String(row.languages || 'Telugu/English'),
+    status: String(row.status || 'Active'),
+    meter_id: String(row.meter_id || 'TDS-AP-001'),
+    meter_last_calibrated: String(row.meter_last_calibrated || '2026-04-10'),
+    open_inspections: Number(row.open_inspections) || 0,
+    overdue_inspections: Number(row.overdue_inspections) || 0,
+    joined_on: String(row.joined_on || '2025-11-20'),
+  };
+}
+
+export async function authenticateFieldInspectorFromSupabase(
+  usernameInput: string,
+  passwordInput: string
+): Promise<{ success: boolean; inspector?: SupabaseFieldInspectorRow; error?: string }> {
+  const cleanUser = usernameInput.trim().toLowerCase();
+  const cleanPass = passwordInput.trim();
+
+  if (!cleanUser || !cleanPass) {
+    return { success: false, error: 'Please enter both username and password.' };
+  }
+
+  const client = getSupabaseClient();
+  if (client) {
+    try {
+      const { data, error } = await client
+        .from('field_inspectors')
+        .select('*');
+
+      if (!error && Array.isArray(data) && data.length > 0) {
+        const match =
+          data.find((row: any) => String(row.username || '').trim().toLowerCase() === cleanUser) ||
+          data.find((row: any) => String(row.inspector_id || row.id || '').trim().toLowerCase() === cleanUser) ||
+          data.find((row: any) => {
+            const derived = getInspectorDefaultUsername({
+              username: row.username ? String(row.username) : undefined,
+              email: row.email ? String(row.email) : undefined,
+              full_name: row.full_name ? String(row.full_name) : undefined,
+              inspector_id: String(row.inspector_id || row.id || ''),
+            });
+            const e = String(row.email || '').trim().toLowerCase();
+            return derived === cleanUser || (e !== '' && e === cleanUser);
+          });
+
+        if (!match) {
+          return { success: false, error: 'Invalid username or password.' };
+        }
+        if (String(match.status || 'Active').toLowerCase() === 'inactive') {
+          return { success: false, error: 'This Field Inspector account is currently inactive.' };
+        }
+
+        const mapped = mapRowToFieldInspector(match);
+        const expectedPass = (match.password && String(match.password).trim())
+          ? String(match.password).trim()
+          : `${mapped.username}@neer`;
+
+        if (expectedPass !== cleanPass) {
+          return { success: false, error: 'Invalid username or password.' };
+        }
+
+        return { success: true, inspector: mapped };
+      }
+    } catch (err) {
+      console.warn('[DB] Field inspector auth query fallback:', err);
+    }
+  }
+
+  // Fallback to local registry when remote table is not yet configured/populated
+  const localMatch = COMPLETE_AP_FIELD_INSPECTORS.find((insp) => {
+    const derived = getInspectorDefaultUsername(insp);
+    const e = (insp.email || '').trim().toLowerCase();
+    const id = insp.inspector_id.trim().toLowerCase();
+    return derived === cleanUser || e === cleanUser || id === cleanUser;
+  });
+
+  if (!localMatch) {
+    return { success: false, error: 'Invalid username or password.' };
+  }
+  if (localMatch.status.toLowerCase() === 'inactive') {
+    return { success: false, error: 'This Field Inspector account is currently inactive.' };
+  }
+
+  const fallbackUsername = getInspectorDefaultUsername(localMatch);
+  const expectedLocalPass = localMatch.password || `${fallbackUsername}@neer`;
+  if (expectedLocalPass !== cleanPass) {
+    return { success: false, error: 'Invalid username or password.' };
+  }
+
+  return {
+    success: true,
+    inspector: {
+      ...localMatch,
+      username: fallbackUsername,
+      password: expectedLocalPass,
+    },
+  };
+}
+
+export async function authenticateActionWorkerFromSupabase(
+  usernameInput: string,
+  passwordInput: string
+): Promise<{ success: boolean; worker?: SupabaseActionWorkerRow; error?: string }> {
+  const cleanUser = usernameInput.trim().toLowerCase();
+  const cleanPass = passwordInput.trim();
+
+  if (!cleanUser || !cleanPass) {
+    return { success: false, error: 'Please enter both username and password.' };
+  }
+
+  const client = getSupabaseClient();
+  if (client) {
+    try {
+      const { data, error } = await client
+        .from('action_workers')
+        .select('*');
+
+      if (!error && Array.isArray(data) && data.length > 0) {
+        const match =
+          data.find((row: any) => String(row.username || '').trim().toLowerCase() === cleanUser) ||
+          data.find((row: any) => String(row.worker_id || row.id || '').trim().toLowerCase() === cleanUser) ||
+          data.find((row: any) => {
+            const derived = getWorkerDefaultUsername({
+              username: row.username ? String(row.username) : undefined,
+              contact_person: row.contact_person ? String(row.contact_person) : undefined,
+              name_or_crew: row.name_or_crew ? String(row.name_or_crew) : undefined,
+              name_or_crew_type: row.name_or_crew_type ? String(row.name_or_crew_type) : undefined,
+              worker_id: String(row.worker_id || row.id || ''),
+            });
+            return derived === cleanUser;
+          });
+
+        if (!match) {
+          return { success: false, error: 'Invalid username or password.' };
+        }
+        if (String(match.status || 'Active').toLowerCase() === 'inactive') {
+          return { success: false, error: 'This Action Worker account is currently inactive.' };
+        }
+
+        const mapped = mapRowToActionWorker(match);
+        const expectedPass = (match.password && String(match.password).trim())
+          ? String(match.password).trim()
+          : `${mapped.username}@neer`;
+
+        if (expectedPass !== cleanPass) {
+          return { success: false, error: 'Invalid username or password.' };
+        }
+
+        return { success: true, worker: mapped };
+      }
+    } catch (err) {
+      console.warn('[DB] Action worker auth query fallback:', err);
+    }
+  }
+
+  // Fallback to local registry when remote table is not yet configured/populated
+  const localMatch =
+    COMPLETE_AP_ACTION_WORKERS.find((w) => getWorkerDefaultUsername(w) === cleanUser) ||
+    COMPLETE_AP_ACTION_WORKERS.find((w) => w.worker_id.trim().toLowerCase() === cleanUser);
+
+  if (!localMatch) {
+    return { success: false, error: 'Invalid username or password.' };
+  }
+  if (localMatch.status.toLowerCase() === 'inactive') {
+    return { success: false, error: 'This Action Worker account is currently inactive.' };
+  }
+
+  const fallbackUsername = getWorkerDefaultUsername(localMatch);
+  const expectedLocalPass = localMatch.password || `${fallbackUsername}@neer`;
+  if (expectedLocalPass !== cleanPass) {
+    return { success: false, error: 'Invalid username or password.' };
+  }
+
+  return {
+    success: true,
+    worker: {
+      ...localMatch,
+      username: fallbackUsername,
+      password: expectedLocalPass,
+    },
+  };
+}
+
+export type UnifiedGovtRolePreference = 'auto' | 'admin' | 'nodal' | 'inspector' | 'engineer';
+
+export async function authenticateUnifiedGovtFromSupabase(
+  usernameInput: string,
+  passwordInput: string,
+  rolePreference: UnifiedGovtRolePreference = 'auto'
+): Promise<{ success: boolean; session?: GovtAuthSession; error?: string }> {
+  const cleanUser = usernameInput.trim();
+  const cleanPass = passwordInput.trim();
+
+  if (!cleanUser || !cleanPass) {
+    return { success: false, error: 'Please enter both username and password.' };
+  }
+
+  const buildAdminSession = (admin: StateAdminAccount): GovtAuthSession => ({
+    role: 'admin',
+    username: admin.username,
+    fullName: admin.full_name,
+    designation: admin.designation,
+    phone: admin.phone,
+    email: admin.email,
+  });
+
+  const buildNodalSession = (officer: NodalOfficerAccount): GovtAuthSession => ({
+    role: 'nodal',
+    username: officer.username,
+    fullName: officer.full_name,
+    designation: officer.designation,
+    district: officer.district,
+    nodalOfficerId: officer.nodal_officer_id,
+    phone: officer.phone,
+    email: officer.email,
+  });
+
+  const buildInspectorSession = (insp: SupabaseFieldInspectorRow): GovtAuthSession => ({
+    role: 'inspector',
+    username: insp.username || cleanUser.toLowerCase(),
+    fullName: insp.full_name,
+    designation: `Field Inspector (${insp.meter_id || 'TDS Multi-Param'})`,
+    district: insp.district,
+    mandal: insp.mandal,
+    inspectorId: insp.inspector_id,
+    phone: insp.phone,
+    email: insp.email,
+  });
+
+  const buildWorkerSession = (worker: SupabaseActionWorkerRow): GovtAuthSession => ({
+    role: 'engineer',
+    username: worker.username || cleanUser.toLowerCase(),
+    fullName: worker.name_or_crew || worker.contact_person,
+    designation: `${worker.type} • ${worker.contact_person}`,
+    district: worker.district,
+    mandal: worker.service_areas,
+    workerId: worker.worker_id,
+    workerType: worker.type,
+    phone: worker.phone,
+  });
+
+  if (rolePreference === 'admin') {
+    const res = await authenticateStateAdminFromSupabase(cleanUser, cleanPass);
+    return res.success && res.admin
+      ? { success: true, session: buildAdminSession(res.admin) }
+      : { success: false, error: res.error || 'Invalid official username or password.' };
+  }
+
+  if (rolePreference === 'nodal') {
+    const res = await authenticateNodalOfficerFromSupabase(cleanUser, cleanPass);
+    return res.success && res.officer
+      ? { success: true, session: buildNodalSession(res.officer) }
+      : { success: false, error: res.error || 'Invalid username or password.' };
+  }
+
+  if (rolePreference === 'inspector') {
+    const res = await authenticateFieldInspectorFromSupabase(cleanUser, cleanPass);
+    return res.success && res.inspector
+      ? { success: true, session: buildInspectorSession(res.inspector) }
+      : { success: false, error: res.error || 'Invalid username or password.' };
+  }
+
+  if (rolePreference === 'engineer') {
+    const res = await authenticateActionWorkerFromSupabase(cleanUser, cleanPass);
+    return res.success && res.worker
+      ? { success: true, session: buildWorkerSession(res.worker) }
+      : { success: false, error: res.error || 'Invalid username or password.' };
+  }
+
+  // Auto-detect across all 4 official portals in parallel
+  const [adminRes, nodalRes, inspRes, workerRes] = await Promise.all([
+    authenticateStateAdminFromSupabase(cleanUser, cleanPass),
+    authenticateNodalOfficerFromSupabase(cleanUser, cleanPass),
+    authenticateFieldInspectorFromSupabase(cleanUser, cleanPass),
+    authenticateActionWorkerFromSupabase(cleanUser, cleanPass),
+  ]);
+
+  if (adminRes.success && adminRes.admin) {
+    return { success: true, session: buildAdminSession(adminRes.admin) };
+  }
+  if (nodalRes.success && nodalRes.officer) {
+    return { success: true, session: buildNodalSession(nodalRes.officer) };
+  }
+  if (inspRes.success && inspRes.inspector) {
+    return { success: true, session: buildInspectorSession(inspRes.inspector) };
+  }
+  if (workerRes.success && workerRes.worker) {
+    return { success: true, session: buildWorkerSession(workerRes.worker) };
+  }
+
+  const inactiveError = [adminRes.error, nodalRes.error, inspRes.error, workerRes.error].find(
+    (msg) => msg && msg.toLowerCase().includes('inactive')
+  );
+
+  return {
+    success: false,
+    error: inactiveError || 'Invalid username or password.',
+  };
+}
+
+
+
 

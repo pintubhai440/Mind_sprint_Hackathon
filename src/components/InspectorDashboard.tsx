@@ -10,7 +10,7 @@
  */
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { CitizenComplaint, InspectorReport, WaterBody } from '../types/nirikshan';
+import { CitizenComplaint, GovtAuthSession, InspectorReport, WaterBody } from '../types/nirikshan';
 import { 
   ScheduledInspectionTask, 
   VerificationTaskItem, 
@@ -31,8 +31,7 @@ import {
   SupabaseFieldInspectorRow 
 } from '../data/allDistrictsTeamData';
 import { isComplaintAssignedToInspector, isDistrictMatch, isInspectorNameMatch } from '../utils/inspectorFilter';
-import { getSupabaseClient, isSupabaseConfigured, saveComplaintToSupabase } from '../lib/supabase';
-import { InspectorDirectoryHub } from './inspector/InspectorDirectoryHub';
+import { getSupabaseClient, isSupabaseConfigured, saveComplaintToSupabase, mapRowToFieldInspector } from '../lib/supabase';
 import { InspectorTodayView } from './inspector/InspectorTodayView';
 import { InspectorVerifyView } from './inspector/InspectorVerifyView';
 import { InspectorRealSatelliteMap } from './inspector/InspectorRealSatelliteMap';
@@ -65,6 +64,8 @@ import { useLanguage } from '../context/LanguageContext';
 
 interface InspectorDashboardProps {
   district?: string;
+  govtOfficer?: GovtAuthSession | null;
+  onLogout?: () => void;
   complaints: CitizenComplaint[];
   waterBodies: WaterBody[];
   onSubmitInspectionReport: (complaintId: string, report: InspectorReport) => void;
@@ -82,6 +83,8 @@ export type InspectorTabType = 'today' | 'map' | 'verify';
 
 export const InspectorDashboard: React.FC<InspectorDashboardProps> = ({
   district,
+  govtOfficer,
+  onLogout,
   complaints,
   waterBodies,
   onSubmitInspectionReport,
@@ -145,65 +148,87 @@ export const InspectorDashboard: React.FC<InspectorDashboardProps> = ({
     return Array.from(byUniqueId.values());
   }, [allInspectors, complaints]);
 
-  // Authenticated Inspector State (Email & Password Login)
-  const [authenticatedInspector, setAuthenticatedInspector] = useState<SupabaseFieldInspectorRow | null>(() => {
-    try {
-      const saved = localStorage.getItem('nir_logged_in_inspector');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && parsed.inspector_id) return parsed;
-      }
-    } catch {}
-    return null;
-  });
+  // Strictly locked to authenticated Field Inspector from GovtAuthSession
+  const buildSynthesizedInspector = (session: GovtAuthSession): SupabaseFieldInspectorRow => {
+    const dist = session.district || district || 'Vizianagaram';
+    const distShort = dist.slice(0, 3).toUpperCase();
+    return {
+      inspector_id: session.inspectorId || 'INS-001',
+      username: session.username,
+      full_name: session.fullName || 'Field Inspector',
+      phone: session.phone || '+91 94401 22334',
+      email: session.email || 'inspector@water.ap.gov.in',
+      district: dist,
+      mandal: session.mandal || 'Central',
+      nodal_officer_id: `NO-${distShort}-01`,
+      languages: 'Telugu/English',
+      status: 'Active',
+      meter_id: session.designation?.match(/\(([^)]+)\)/)?.[1] || `TDS-${distShort}-001`,
+      meter_last_calibrated: '2026-04-10',
+      open_inspections: 0,
+      overdue_inspections: 0,
+      joined_on: '2025-11-20',
+    };
+  };
 
-  // Active Inspector Selection State
-  const [selectedInspector, setSelectedInspector] = useState<SupabaseFieldInspectorRow>(() => {
-    try {
-      const saved = localStorage.getItem('nir_logged_in_inspector');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && parsed.inspector_id) return parsed;
-      }
-      const storedId = localStorage.getItem('nir_current_inspector_id');
-      if (storedId) {
-        const found = COMPLETE_AP_FIELD_INSPECTORS.find((i) => i.inspector_id === storedId);
-        if (found) return found;
-      }
-    } catch {}
-    return COMPLETE_AP_FIELD_INSPECTORS[0];
-  });
+  const resolveInspectorForSession = useMemo(() => {
+    if (govtOfficer?.role === 'inspector') {
+      const byId = govtOfficer.inspectorId
+        ? comprehensiveInspectors.find(
+            (i) => i.inspector_id.toLowerCase() === govtOfficer.inspectorId!.toLowerCase()
+          )
+        : undefined;
+      if (byId) return byId;
 
-  // Toggle between Directory Selection Hub (Video 2) and Active Workstation
-  const [isSelectingInspector, setIsSelectingInspector] = useState<boolean>(true);
+      const byUser = govtOfficer.username
+        ? comprehensiveInspectors.find(
+            (i) =>
+              (i.username && i.username.toLowerCase() === govtOfficer.username.toLowerCase()) ||
+              (i.email && i.email.toLowerCase() === govtOfficer.username.toLowerCase())
+          )
+        : undefined;
+      if (byUser) return byUser;
+
+      return buildSynthesizedInspector(govtOfficer);
+    }
+    return comprehensiveInspectors[0] || COMPLETE_AP_FIELD_INSPECTORS[0];
+  }, [govtOfficer, comprehensiveInspectors, district]);
+
+  const [selectedInspector, setSelectedInspector] = useState<SupabaseFieldInspectorRow>(
+    resolveInspectorForSession
+  );
+
+  useEffect(() => {
+    setSelectedInspector(resolveInspectorForSession);
+  }, [resolveInspectorForSession]);
 
   // Active tab inside Workstation
   const [activeTab, setActiveTab] = useState<InspectorTabType>('today');
 
   // Notify parent on view state or selected inspector changes for breadcrumb sync
   const lastReportedViewRef = useRef<{ isDirectory: boolean; inspectorId: string | null }>({
-    isDirectory: !isSelectingInspector,
+    isDirectory: true,
     inspectorId: null,
   });
 
   useEffect(() => {
-    const currentId = isSelectingInspector ? null : (selectedInspector?.inspector_id || null);
+    const currentId = selectedInspector?.inspector_id || null;
     if (
-      lastReportedViewRef.current.isDirectory !== isSelectingInspector ||
+      lastReportedViewRef.current.isDirectory !== false ||
       lastReportedViewRef.current.inspectorId !== currentId
     ) {
       lastReportedViewRef.current = {
-        isDirectory: isSelectingInspector,
+        isDirectory: false,
         inspectorId: currentId,
       };
       if (onViewChange) {
         onViewChange({
-          isDirectory: isSelectingInspector,
-          inspector: isSelectingInspector ? null : selectedInspector,
+          isDirectory: false,
+          inspector: selectedInspector,
         });
       }
     }
-  }, [isSelectingInspector, selectedInspector, onViewChange]);
+  }, [selectedInspector, onViewChange]);
 
   const distCode = (selectedInspector?.district || 'VZM').slice(0, 3).toUpperCase();
   const mandal = selectedInspector?.mandal || 'Central';
@@ -755,24 +780,9 @@ export const InspectorDashboard: React.FC<InspectorDashboardProps> = ({
           COMPLETE_AP_FIELD_INSPECTORS.forEach((i) => map.set(i.inspector_id, i));
 
           data.forEach((row: any) => {
-            const id = row.inspector_id || row.id;
-            if (id) {
-              map.set(id, {
-                inspector_id: id,
-                full_name: row.full_name || row.name || 'Field Inspector',
-                phone: row.phone || '+91 94401 22334',
-                email: row.email || 'inspector@water.ap.gov.in',
-                district: row.district || 'Vizianagaram',
-                mandal: row.mandal || 'Bobbili',
-                nodal_officer_id: row.nodal_officer_id || 'NO-VZM-01',
-                languages: row.languages || 'Telugu/English',
-                status: row.status || 'Active',
-                meter_id: row.meter_id || 'TDS-VZM-001',
-                meter_last_calibrated: row.meter_last_calibrated || '2026-04-10',
-                open_inspections: Number(row.open_inspections) || 3,
-                overdue_inspections: Number(row.overdue_inspections) || 0,
-                joined_on: row.joined_on || '2025-11-20',
-              });
+            const mapped = mapRowToFieldInspector(row);
+            if (mapped.inspector_id) {
+              map.set(mapped.inspector_id, mapped);
             }
           });
 
@@ -781,25 +791,15 @@ export const InspectorDashboard: React.FC<InspectorDashboardProps> = ({
       });
   }, []);
 
-  // Handle selecting an inspector from Directory Hub
-  const handleSelectInspector = (insp: SupabaseFieldInspectorRow) => {
-    setSelectedInspector(insp);
-    setAuthenticatedInspector(insp);
-    setIsSelectingInspector(false);
-    try {
-      localStorage.setItem('nir_logged_in_inspector', JSON.stringify(insp));
-      localStorage.setItem('nir_current_inspector_id', insp.inspector_id);
-    } catch {}
-  };
-
-  // Handle Logout / Lock Workstation -> Return to Directory Hub
+  // Handle Sign Out -> Clear Govt session cleanly
   const handleLogout = () => {
     try {
       localStorage.removeItem('nir_logged_in_inspector');
       localStorage.removeItem('nir_current_inspector_id');
     } catch {}
-    setAuthenticatedInspector(null);
-    setIsSelectingInspector(true);
+    if (onLogout) {
+      onLogout();
+    }
   };
 
   // Trigger Offline Sync to Cloud
@@ -1135,22 +1135,7 @@ export const InspectorDashboard: React.FC<InspectorDashboardProps> = ({
 
   const queuedVaultCount = vaultQueue.filter((v) => v.syncStatus === 'QUEUED_LOCAL').length;
 
-  // DIRECTORY SELECTION HUB (VIDEO 2) - DISPLAYED DIRECTLY ON CLICKING FIELD INSPECTOR
-  if (isSelectingInspector) {
-    return (
-      <InspectorDirectoryHub
-        district={district}
-        inspectors={comprehensiveInspectors}
-        complaints={complaints}
-        selectedInspectorId={selectedInspector?.inspector_id}
-        onSelectInspector={handleSelectInspector}
-        onBack={() => setIsSelectingInspector(false)}
-        isSupabaseLive={isSupabaseLive}
-      />
-    );
-  }
-
-  // ACTIVE INSPECTOR WORKSTATION VIEW
+  // ACTIVE INSPECTOR WORKSTATION VIEW (1-to-1 Isolated to Logged-In Inspector)
   const initials = selectedInspector?.full_name
     ? selectedInspector.full_name
         .split(' ')
@@ -1163,7 +1148,7 @@ export const InspectorDashboard: React.FC<InspectorDashboardProps> = ({
   return (
     <div className={`space-y-5 pb-16 ${sunlightMode ? 'brightness-105 contrast-125' : ''}`}>
       {/* ============================================================== */}
-      {/* 1. EXECUTIVE TOP HEADER (AS SHOWN IN VIDEO)                   */}
+      {/* 1. EXECUTIVE TOP HEADER                                        */}
       {/* ============================================================== */}
       <div className="bg-white border border-slate-200/90 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
         {/* Top Meta & Action Bar */}
@@ -1175,25 +1160,18 @@ export const InspectorDashboard: React.FC<InspectorDashboardProps> = ({
               <span>DGPS ±1.8m (RTK Fixed)</span>
             </div>
 
-            {/* Supabase Status */}
+            {/* Live Database Sync Status */}
             <div className="flex items-center gap-1.5 bg-blue-50 border border-blue-200 px-3 py-1 rounded-xl text-[#0077B6] font-semibold">
               <Database className="w-3.5 h-3.5 text-[#0077B6]" />
               <span>
                 {isSupabaseLive
-                  ? (currentLang === 'hi' ? 'सुपाबेस सिंक्रनाइज़्ड' : currentLang === 'te' ? 'సుపాబేస్ సింక్ చేయబడింది' : 'Supabase Synchronized')
-                  : (currentLang === 'hi' ? 'लोकल स्टोरेज कैश' : currentLang === 'te' ? 'లోకల్ స్టోరేజ్ కాష్' : 'Local Storage Cache')}
+                  ? (currentLang === 'hi' ? 'लाइव रिकॉर्ड सिंक्रनाइज़्ड' : currentLang === 'te' ? 'లైవ్ రికార్డ్స్ సింక్రొనైజ్డ్' : 'Live Records Synchronized')
+                  : (currentLang === 'hi' ? 'लोकल स्टोरेज कैश' : currentLang === 'te' ? 'లోకల్ స్టోరేజ్ కాష్' : 'Offline Cache Mode')}
               </span>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => setIsSelectingInspector(true)}
-              className="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs"
-            >
-              <Users className="w-3.5 h-3.5 text-[#0077B6]" />
-              <span>{currentLang === 'hi' ? 'अधिकारी बदलें' : currentLang === 'te' ? 'అధికారిని మార్చండి' : 'Change Officer'}</span>
-            </button>
             <button
               onClick={handleLogout}
               className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs"

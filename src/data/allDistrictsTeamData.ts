@@ -12,6 +12,8 @@ import { TeamMemberProfile } from './nodalOfficerData';
 
 export interface SupabaseFieldInspectorRow {
   inspector_id: string;
+  username?: string;
+  password?: string;
   full_name: string;
   phone: string;
   email: string;
@@ -27,8 +29,28 @@ export interface SupabaseFieldInspectorRow {
   joined_on: string;
 }
 
+export function getInspectorDefaultUsername(insp: {
+  username?: string;
+  email?: string;
+  full_name?: string;
+  inspector_id: string;
+}): string {
+  if (insp.username && insp.username.trim()) {
+    return insp.username.trim().toLowerCase();
+  }
+  if (insp.email && insp.email.includes('@')) {
+    const localPart = insp.email.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (localPart) return localPart;
+  }
+  const fromName = (insp.full_name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (fromName) return fromName;
+  return insp.inspector_id.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
 export interface SupabaseActionWorkerRow {
   worker_id: string;
+  username?: string;
+  password?: string;
   name_or_crew?: string;
   name_or_crew_type?: string;
   type: 'Crew' | 'Contractor' | 'Engineer' | 'Individual';
@@ -45,6 +67,36 @@ export interface SupabaseActionWorkerRow {
   tasks_declined: number;
   no_response: number;
   added_on: string;
+}
+
+const ACTION_WORKER_USERNAME_OVERRIDES: Record<string, string> = {
+  'mw-vsk-05': 'skoteswararaovsk',
+  'mw-egd-04': 'kapparaoegd',
+  'mw-elr-01': 'gvenkateswarluelr',
+  'mw-ntr-04': 'chanjaneyuluntr',
+  'mw-bpt-05': 'bvenkateswarlubpt',
+};
+
+export function getWorkerDefaultUsername(worker: {
+  username?: string;
+  contact_person?: string;
+  name_or_crew?: string;
+  name_or_crew_type?: string;
+  worker_id: string;
+}): string {
+  if (worker.username && worker.username.trim()) {
+    return worker.username.trim().toLowerCase();
+  }
+  const cleanId = worker.worker_id.trim().toLowerCase();
+  if (ACTION_WORKER_USERNAME_OVERRIDES[cleanId]) {
+    return ACTION_WORKER_USERNAME_OVERRIDES[cleanId];
+  }
+  const rawContact = (worker.contact_person || worker.name_or_crew || worker.name_or_crew_type || '')
+    .replace(/^(er\.|eng\.|sri|smt\.|mr\.|ms\.|dr\.)\s*/gi, '')
+    .trim();
+  const slug = rawContact.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (slug) return slug;
+  return cleanId.replace(/[^a-z0-9]/g, '');
 }
 
 // -----------------------------------------------------------------------------

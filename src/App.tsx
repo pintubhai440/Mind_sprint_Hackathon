@@ -10,7 +10,8 @@ import {
   CitizenComplaint, 
   OfficerContact, 
   InspectorReport,
-  EngineerWorkExecution
+  EngineerWorkExecution,
+  GovtAuthSession
 } from './types/nirikshan';
 import { 
   INITIAL_WATER_BODIES, 
@@ -131,18 +132,26 @@ export default function App() {
     }
   });
 
-  // Auth states for the protected roles
-  const [authenticatedRoles, setAuthenticatedRoles] = useState<Record<UserRoleType, boolean>>({
-    overview: true,
-    user: true,
-    admin: true,
-    nodal: true,
-    nodal_vizianagaram: true,
-    nodal_parvathipuram: true,
-    nodal_visakhapatnam: true,
-    inspector: true,
-    engineer: true,
+  // Government Employee Authentication Session (Strictly separated from Citizen OTP login)
+  const [govtSession, setGovtSession] = useState<GovtAuthSession | null>(() => {
+    try {
+      const saved = localStorage.getItem('nir_govt_session');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
   });
+
+  // Ensure legacy simultaneous sessions never coexist on boot
+  useEffect(() => {
+    if (govtSession && (isLoggedIn || currentUser)) {
+      setCurrentUser(null);
+      setIsLoggedIn(false);
+      try {
+        localStorage.removeItem('nir_user');
+      } catch {}
+    }
+  }, []);
 
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [pendingAuthRole, setPendingAuthRole] = useState<UserRoleType>('admin');
@@ -263,46 +272,58 @@ export default function App() {
     []
   );
 
-  const handleReturnToWorkerDirectory = () => {
-    setWorkerNavKey((prev) => prev + 1);
-    setWorkerViewInfo({ isDirectory: true, worker: null });
-  };
-
-  // Role selection logic with auth gate
+  // Role selection logic: Public portals open directly; Government portals require separate GovtAuthSession
   const handleSelectRole = (role: UserRoleType) => {
-    // If not logged in and choosing any protected dashboard, prompt OTP login modal
-    // Note: overview, user, and nodal selection grid are directly accessible without login
-    if (role !== 'overview' && role !== 'user' && role !== 'nodal' && !isLoggedIn) {
-      setIsOtpModalOpen(true);
+    if (role === 'overview' || role === 'user') {
+      setCurrentRole(role);
       return;
     }
-    if (role === 'nodal_vizianagaram') {
-      setSelectedNodalDistrict('Vizianagaram');
-      try { localStorage.setItem('nir_selected_nodal_district', 'Vizianagaram'); } catch {}
-    } else if (role === 'nodal_parvathipuram') {
-      setSelectedNodalDistrict('Parvathipuram Manyam');
-      try { localStorage.setItem('nir_selected_nodal_district', 'Parvathipuram Manyam'); } catch {}
-    } else if (role === 'nodal_visakhapatnam') {
-      setSelectedNodalDistrict('Visakhapatnam');
-      try { localStorage.setItem('nir_selected_nodal_district', 'Visakhapatnam'); } catch {}
+
+    if (role === 'nodal' || role.startsWith('nodal_')) {
+      if (govtSession?.role === 'nodal' && govtSession.district) {
+        setSelectedNodalDistrict(govtSession.district);
+        try {
+          localStorage.setItem('nir_selected_nodal_district', govtSession.district);
+          localStorage.setItem('nir_current_district', govtSession.district);
+        } catch {}
+        setCurrentRole('nodal');
+      } else {
+        setPendingAuthRole('nodal');
+        setIsAuthModalOpen(true);
+      }
+      return;
     }
-    if (role === 'inspector') {
-      setInspectorNavKey((prev) => prev + 1);
-      setInspectorViewInfo({ isDirectory: true, inspector: null });
+
+    if (role === 'admin' || role === 'inspector' || role === 'engineer') {
+      const hasValidSession =
+        role === 'inspector'
+          ? govtSession?.role === 'inspector' && Boolean(govtSession.inspectorId)
+          : role === 'engineer'
+          ? govtSession?.role === 'engineer' && Boolean(govtSession.workerId)
+          : govtSession?.role === role;
+
+      if (hasValidSession) {
+        if (role === 'inspector') {
+          setInspectorNavKey((prev) => prev + 1);
+          setInspectorViewInfo({ isDirectory: false, inspector: null });
+        }
+        if (role === 'engineer') {
+          setWorkerNavKey((prev) => prev + 1);
+          setWorkerViewInfo({ isDirectory: false, worker: null });
+        }
+        setCurrentRole(role);
+      } else {
+        setPendingAuthRole(role);
+        setIsAuthModalOpen(true);
+      }
+      return;
     }
-    if (role === 'engineer') {
-      setWorkerNavKey((prev) => prev + 1);
-      setWorkerViewInfo({ isDirectory: true, worker: null });
-    }
+
     setCurrentRole(role);
   };
 
-  const handleReturnToInspectorDirectory = () => {
-    setInspectorNavKey((prev) => prev + 1);
-    setInspectorViewInfo({ isDirectory: true, inspector: null });
-  };
-
   const handleOtpLoginSuccess = (userData: { name: string; phone: string }) => {
+    if (govtSession) return;
     setCurrentUser(userData);
     setIsLoggedIn(true);
     localStorage.setItem('nir_user', JSON.stringify(userData));
@@ -312,17 +333,46 @@ export default function App() {
     setCurrentUser(null);
     setIsLoggedIn(false);
     localStorage.removeItem('nir_user');
-    setCurrentRole('overview');
+    if (currentRole === 'user') {
+      setCurrentRole('overview');
+    }
   };
 
-  const handleLoginSuccess = (role: UserRoleType) => {
-    setAuthenticatedRoles((prev) => ({ ...prev, [role]: true }));
-    setCurrentRole(role);
+  const handleGovtLoginSuccess = (session: GovtAuthSession) => {
+    if (isLoggedIn || currentUser) return;
+    setGovtSession(session);
+    try {
+      localStorage.setItem('nir_govt_session', JSON.stringify(session));
+    } catch {}
+
+    if (session.role === 'nodal' && session.district) {
+      setSelectedNodalDistrict(session.district);
+      try {
+        localStorage.setItem('nir_selected_nodal_district', session.district);
+        localStorage.setItem('nir_current_district', session.district);
+      } catch {}
+    }
+
+    if (session.role === 'inspector') {
+      setInspectorNavKey((prev) => prev + 1);
+      setInspectorViewInfo({ isDirectory: false, inspector: null });
+    }
+    if (session.role === 'engineer') {
+      setWorkerNavKey((prev) => prev + 1);
+      setWorkerViewInfo({ isDirectory: false, worker: null });
+    }
+
+    setCurrentRole(session.role);
   };
 
-  const handleLogoutRole = (role: UserRoleType) => {
-    setAuthenticatedRoles((prev) => ({ ...prev, [role]: false }));
-    setCurrentRole('overview');
+  const handleGovtLogout = () => {
+    setGovtSession(null);
+    try {
+      localStorage.removeItem('nir_govt_session');
+    } catch {}
+    if (currentRole !== 'overview' && currentRole !== 'user') {
+      setCurrentRole('overview');
+    }
   };
 
 
@@ -704,6 +754,9 @@ export default function App() {
         onSelectRole={handleSelectRole}
         isLoggedIn={isLoggedIn}
         currentUser={currentUser}
+        onUserLogout={handleUserLogout}
+        govtSession={govtSession}
+        onGovtLogout={handleGovtLogout}
         onOpenLoginModal={() => setIsOtpModalOpen(true)}
         onOpenDrawer={() => setIsDrawerOpen(true)}
         onOpenSupabaseModal={() => setIsSupabaseModalOpen(true)}
@@ -727,57 +780,19 @@ export default function App() {
               <span className="text-slate-300">/</span>
 
               {currentRole === 'inspector' ? (
-                inspectorViewInfo.isDirectory || !inspectorViewInfo.inspector ? (
-                  // Level 1: Field Inspector Directory
-                  <span className="font-bold text-[#03045E] bg-[#CAF0F8] px-3 py-1 rounded-full border border-[#00B4D8]/30 flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                    <span>{t('breadcrumbInspectorDirectory', 'Field Inspector Directory')}</span>
+                <span className="font-bold text-[#03045E] bg-[#CAF0F8] px-3 py-1 rounded-full border border-[#00B4D8]/30 flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                  <span>
+                    Inspector {inspectorViewInfo.inspector?.full_name || govtSession?.fullName} ({inspectorViewInfo.inspector?.inspector_id || govtSession?.inspectorId})
                   </span>
-                ) : (
-                  // Level 2: Inside Workstation for a specific inspector
-                  <>
-                    <button
-                      onClick={handleReturnToInspectorDirectory}
-                      className="font-semibold text-slate-500 hover:text-[#0077B6] flex items-center gap-1 cursor-pointer transition-colors"
-                      title="Back to Field Inspector Directory"
-                    >
-                      <span>{t('breadcrumbInspectorDirectory', 'Field Inspector Directory')}</span>
-                    </button>
-                    <span className="text-slate-300">/</span>
-                    <span className="font-bold text-[#03045E] bg-[#CAF0F8] px-3 py-1 rounded-full border border-[#00B4D8]/30 flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                      <span>
-                        Inspector {inspectorViewInfo.inspector.full_name} ({inspectorViewInfo.inspector.inspector_id})
-                      </span>
-                    </span>
-                  </>
-                )
+                </span>
               ) : currentRole === 'engineer' ? (
-                workerViewInfo.isDirectory || !workerViewInfo.worker ? (
-                  // Level 1: Action Worker & Remediation Fleet Directory
-                  <span className="font-bold text-[#03045E] bg-[#CAF0F8] px-3 py-1 rounded-full border border-[#00B4D8]/30 flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                    <span>Action Worker Directory</span>
+                <span className="font-bold text-[#03045E] bg-[#CAF0F8] px-3 py-1 rounded-full border border-[#00B4D8]/30 flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                  <span>
+                    Worker {workerViewInfo.worker?.name_or_crew || workerViewInfo.worker?.name_or_crew_type || workerViewInfo.worker?.contact_person || govtSession?.fullName} ({workerViewInfo.worker?.worker_id || govtSession?.workerId})
                   </span>
-                ) : (
-                  // Level 2: Inside Workstation for a specific worker
-                  <>
-                    <button
-                      onClick={handleReturnToWorkerDirectory}
-                      className="font-semibold text-slate-500 hover:text-[#0077B6] flex items-center gap-1 cursor-pointer transition-colors"
-                      title="Back to Action Worker Directory"
-                    >
-                      <span>Action Worker Directory</span>
-                    </button>
-                    <span className="text-slate-300">/</span>
-                    <span className="font-bold text-[#03045E] bg-[#CAF0F8] px-3 py-1 rounded-full border border-[#00B4D8]/30 flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                      <span>
-                        Worker {workerViewInfo.worker.name_or_crew || workerViewInfo.worker.name_or_crew_type || workerViewInfo.worker.contact_person} ({workerViewInfo.worker.worker_id})
-                      </span>
-                    </span>
-                  </>
-                )
+                </span>
               ) : (
                 <span className="font-bold text-[#03045E] bg-[#CAF0F8] px-3 py-1 rounded-full border border-[#00B4D8]/30 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
@@ -788,23 +803,9 @@ export default function App() {
 
             {/* Smart Back Button */}
             <button
-              onClick={() => {
-                if (currentRole === 'inspector' && !inspectorViewInfo.isDirectory && inspectorViewInfo.inspector) {
-                  handleReturnToInspectorDirectory();
-                } else if (currentRole === 'engineer' && !workerViewInfo.isDirectory && workerViewInfo.worker) {
-                  handleReturnToWorkerDirectory();
-                } else {
-                  setCurrentRole('overview');
-                }
-              }}
+              onClick={() => setCurrentRole('overview')}
               className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#03045E] hover:bg-[#0077B6] text-white text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-98"
-              title={
-                currentRole === 'inspector' && !inspectorViewInfo.isDirectory && inspectorViewInfo.inspector
-                  ? 'Back to Field Inspector Directory'
-                  : currentRole === 'engineer' && !workerViewInfo.isDirectory && workerViewInfo.worker
-                  ? 'Back to Action Worker Directory'
-                  : 'Back to Portal Home'
-              }
+              title="Back to Portal Home"
             >
               <ArrowLeft className="w-3.5 h-3.5 text-sky-200" />
               <span>Back</span>
@@ -837,7 +838,7 @@ export default function App() {
         )}
 
         {/* 3. STATE ADMIN DASHBOARD (AP STATE AUDIT & PDF EXPORT) */}
-        {currentRole === 'admin' && (
+        {currentRole === 'admin' && govtSession?.role === 'admin' && (
           <AdminDashboard
             waterBodies={waterBodies}
             complaints={complaints}
@@ -851,22 +852,18 @@ export default function App() {
           />
         )}
 
-        {/* 4. NODAL OFFICER - ALL 26 DISTRICTS OF ANDHRA PRADESH */}
+        {/* 4. NODAL OFFICER — STRICTLY ISOLATED TO AUTHENTICATED OFFICER'S DISTRICT */}
         {(currentRole === 'nodal' ||
           currentRole === 'nodal_vizianagaram' ||
           currentRole === 'nodal_parvathipuram' ||
-          currentRole === 'nodal_visakhapatnam') && (
+          currentRole === 'nodal_visakhapatnam') &&
+          govtSession?.role === 'nodal' &&
+          Boolean(govtSession.district) && (
           <NodalOfficerDashboard
-            district={
-              currentRole === 'nodal_vizianagaram'
-                ? 'Vizianagaram'
-                : currentRole === 'nodal_parvathipuram'
-                ? 'Parvathipuram Manyam'
-                : currentRole === 'nodal_visakhapatnam'
-                ? 'Visakhapatnam'
-                : selectedNodalDistrict || undefined
-            }
-            initialSelectingDistrict={currentRole === 'nodal' && !selectedNodalDistrict}
+            district={govtSession.district}
+            initialSelectingDistrict={false}
+            govtOfficer={govtSession}
+            onLogout={handleGovtLogout}
             onSelectDistrict={(d) => {
               setSelectedNodalDistrict(d);
               try {
@@ -884,11 +881,15 @@ export default function App() {
           />
         )}
 
-        {/* 6. FIELD INSPECTOR MOBILE WORKSTATION */}
-        {currentRole === 'inspector' && (
+        {/* 6. FIELD INSPECTOR MOBILE WORKSTATION — STRICTLY ISOLATED TO LOGGED-IN INSPECTOR */}
+        {currentRole === 'inspector' &&
+          govtSession?.role === 'inspector' &&
+          Boolean(govtSession.inspectorId) && (
           <InspectorDashboard
-            key={`inspector-nav-${inspectorNavKey}`}
-            district={selectedNodalDistrict || undefined}
+            key={`inspector-nav-${inspectorNavKey}-${govtSession.inspectorId}`}
+            district={govtSession.district}
+            govtOfficer={govtSession}
+            onLogout={handleGovtLogout}
             complaints={complaints}
             waterBodies={waterBodies}
             onSubmitInspectionReport={handleSubmitInspectionReport}
@@ -898,11 +899,15 @@ export default function App() {
           />
         )}
 
-        {/* 7. ACTION WORKER / ENGINEER MOBILE WORKSTATION */}
-        {currentRole === 'engineer' && (
+        {/* 7. ACTION WORKER / ENGINEER MOBILE WORKSTATION — STRICTLY ISOLATED TO LOGGED-IN WORKER */}
+        {currentRole === 'engineer' &&
+          govtSession?.role === 'engineer' &&
+          Boolean(govtSession.workerId) && (
           <EngineerDashboard
-            key={`worker-nav-${workerNavKey}`}
-            district={selectedNodalDistrict || undefined}
+            key={`worker-nav-${workerNavKey}-${govtSession.workerId}`}
+            district={govtSession.district}
+            govtOfficer={govtSession}
+            onLogout={handleGovtLogout}
             complaints={complaints}
             waterBodies={waterBodies}
             onAcceptTask={handleAcceptTask}
@@ -931,13 +936,15 @@ export default function App() {
               </div>
             </div>
 
-            <button
-              onClick={() => setIsDirectoryModalOpen(true)}
-              className="bg-white/10 hover:bg-white/20 text-white px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border border-white/15"
-            >
-              <Phone className="w-3.5 h-3.5 text-amber-300" />
-              <span>{t('verifiedOfficerContacts')}</span>
-            </button>
+            {currentRole !== 'overview' && (
+              <button
+                onClick={() => setIsDirectoryModalOpen(true)}
+                className="bg-white/10 hover:bg-white/20 text-white px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border border-white/15"
+              >
+                <Phone className="w-3.5 h-3.5 text-amber-300" />
+                <span>{t('verifiedOfficerContacts')}</span>
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 border-t border-blue-900/60 pt-3">
@@ -958,6 +965,8 @@ export default function App() {
         onComplaintSubmitted={handleComplaintSubmitted}
         currentUser={currentUser}
         isLoggedIn={isLoggedIn}
+        govtSession={govtSession}
+        onGovtLogout={handleGovtLogout}
         onOpenLoginModal={() => {
           setIsLodgeModalOpen(false);
           setIsOtpModalOpen(true);
@@ -980,6 +989,8 @@ export default function App() {
         onSelectRole={handleSelectRole}
         currentUser={currentUser}
         onLogout={handleUserLogout}
+        govtSession={govtSession}
+        onGovtLogout={handleGovtLogout}
         onOpenLodgeModal={() => setIsLodgeModalOpen(true)}
         onOpenDirectoryModal={() => setIsDirectoryModalOpen(true)}
         selectedNodalDistrict={selectedNodalDistrict}
@@ -990,19 +1001,28 @@ export default function App() {
         onResetTestData={handleResetTestData}
       />
 
-      {/* Citizen Mobile OTP Login Modal (Image 3 -> Login Page Flow) */}
+      {/* Unified Portal Login Modal (Normal User OTP OR Government Official Login) */}
       <OtpLoginModal
         isOpen={isOtpModalOpen}
         onClose={() => setIsOtpModalOpen(false)}
         onLoginSuccess={handleOtpLoginSuccess}
+        onGovtLoginSuccess={handleGovtLoginSuccess}
+        isCitizenSessionActive={isLoggedIn}
+        currentUser={currentUser}
+        onCitizenLogout={handleUserLogout}
+        govtSession={govtSession}
+        onGovtLogout={handleGovtLogout}
       />
 
-      {/* Authentication Gate Modal (admin@nir.com / 1234) */}
+      {/* Government Employee Authentication Gate Modal */}
       <AuthModal
         isOpen={isAuthModalOpen}
         onClose={() => setIsAuthModalOpen(false)}
         targetRole={pendingAuthRole}
-        onLoginSuccess={handleLoginSuccess}
+        isCitizenSessionActive={isLoggedIn}
+        currentUserName={currentUser?.name}
+        onCitizenLogout={handleUserLogout}
+        onGovtLoginSuccess={handleGovtLoginSuccess}
       />
 
       {/* Supabase Cloud Database Status & Configuration Guide Modal */}

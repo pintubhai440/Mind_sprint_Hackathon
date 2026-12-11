@@ -1,5 +1,5 @@
-import { Droplets, LogIn, ArrowLeft } from 'lucide-react';
-import { UserRoleType } from '../types/nirikshan';
+import { Droplets, LogIn, ArrowLeft, ShieldCheck, LogOut } from 'lucide-react';
+import { GovtAuthSession, UserRoleType } from '../types/nirikshan';
 import { useLanguage } from '../context/LanguageContext';
 
 interface NirikshanHeaderProps {
@@ -7,6 +7,9 @@ interface NirikshanHeaderProps {
   onSelectRole: (role: UserRoleType) => void;
   isLoggedIn: boolean;
   currentUser: { name: string; phone: string } | null;
+  onUserLogout?: () => void;
+  govtSession?: GovtAuthSession | null;
+  onGovtLogout?: () => void;
   onOpenLoginModal: () => void;
   onOpenDrawer: () => void;
   onOpenSupabaseModal?: () => void;
@@ -18,11 +21,14 @@ export const NirikshanHeader: React.FC<NirikshanHeaderProps> = ({
   onSelectRole,
   isLoggedIn,
   currentUser,
+  onUserLogout,
+  govtSession,
+  onGovtLogout,
   onOpenLoginModal,
   onOpenDrawer,
-  onOpenSubmissionDossier,
 }) => {
   const { language, setLanguage, t } = useLanguage();
+  const showGovtBadge = Boolean(govtSession);
 
   return (
     <header className="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-xs w-full">
@@ -97,7 +103,54 @@ export const NirikshanHeader: React.FC<NirikshanHeaderProps> = ({
 
 
           {/* Login & Actions Area */}
-          {!isLoggedIn ? (
+          {showGovtBadge && govtSession ? (
+            <div className="flex items-center gap-2">
+              <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span className="font-bold text-slate-800 truncate max-w-[150px]">
+                  {govtSession.fullName}
+                </span>
+                {govtSession.district && (
+                  <span className="text-[10px] font-mono font-bold text-[#0077B6] bg-white px-1.5 py-0.5 rounded border border-sky-200">
+                    {govtSession.district}
+                  </span>
+                )}
+              </div>
+
+              {onGovtLogout && (
+                <button
+                  onClick={onGovtLogout}
+                  className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-rose-50 hover:bg-[#E63946] text-[#E63946] hover:text-white border border-rose-200 text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                  title="Logout Government Account"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{t('logout', 'Logout')}</span>
+                </button>
+              )}
+
+              {currentRole === 'admin' && (
+                <button
+                  onClick={() => onSelectRole('overview')}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#0077B6] border border-sky-200 text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                  title="Back to Portal Home"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Portal Home</span>
+                </button>
+              )}
+
+              <button
+                onClick={onOpenDrawer}
+                className="w-10 h-10 rounded-xl bg-[#03045E] hover:bg-[#0077B6] border border-[#00B4D8]/40 flex flex-col items-center justify-center gap-1 transition-all shadow-md active:scale-95 cursor-pointer p-2"
+                title={t('switchPortal')}
+                aria-label="Navigation Menu"
+              >
+                <span className="w-5 h-0.5 bg-[#00B4D8] rounded-full transition-all"></span>
+                <span className="w-5 h-0.5 bg-[#00B4D8] rounded-full transition-all"></span>
+                <span className="w-5 h-0.5 bg-[#00B4D8] rounded-full transition-all"></span>
+              </button>
+            </div>
+          ) : !isLoggedIn ? (
             <div className="flex items-center gap-2">
               <button
                 onClick={onOpenLoginModal}
@@ -137,6 +190,17 @@ export const NirikshanHeader: React.FC<NirikshanHeaderProps> = ({
                   {currentUser?.name || t('citizenUser')}
                 </span>
               </div>
+
+              {onUserLogout && (
+                <button
+                  onClick={onUserLogout}
+                  className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-rose-50 hover:bg-[#E63946] text-[#E63946] hover:text-white border border-rose-200 text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                  title="Logout Citizen Account"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{t('logout', 'Logout')}</span>
+                </button>
+              )}
 
               {currentRole === 'admin' && (
                 <button
