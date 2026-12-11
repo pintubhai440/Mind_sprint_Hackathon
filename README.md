@@ -1,1 +1,1 @@
-mindsprinthackathon.vercel.app
+https://mindsprinthackathon.vercel.app/
