@@ -1,0 +1,24 @@
+# Dependencies & build outputs
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# AI Studio Chat Uploads & Temporary Media (Prevents syncing chat attachments to GitHub)
+public/assets/aistudio/
+public/frame_*.png
+*.mp4
+*.mov
+*.webm
+*.avi
+*.mkv
+*.pdf
+nodal_*.png
+temp_*.png
+user_*.jpg
+vid*.jpg
+.aistudio/
