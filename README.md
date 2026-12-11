@@ -1,1 +1,1 @@
-https://nir-ikshan.vercel.app/
+mindsprinthackathon.vercel.app
