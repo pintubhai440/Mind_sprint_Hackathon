@@ -51,6 +51,12 @@ export const getEffectiveSupabaseConfig = () => {
 };
 
 let activeSupabaseClient: SupabaseClient | null = null;
+let realtimeChannelSeq = 0;
+
+function makeUniqueChannelName(base: string): string {
+  realtimeChannelSeq += 1;
+  return `${base}-${realtimeChannelSeq}-${Math.random().toString(36).slice(2, 7)}`;
+}
 
 function initClient(): SupabaseClient | null {
   const { url, key, isConfigured } = getEffectiveSupabaseConfig();
@@ -391,39 +397,46 @@ export function subscribeToComplaints(
   const client = getSupabaseClient();
   if (!client) return () => {};
 
-  const channel = client
-    .channel('complaints-realtime')
-    .on(
-      'postgres_changes',
-      {
-        event: 'INSERT',
-        schema: 'public',
-        table: 'citizen_complaints',
-      },
-      (payload) => {
-        if (payload.new) {
-          onInsert(mapRowToComplaint(payload.new));
+  try {
+    const channel = client
+      .channel(makeUniqueChannelName('complaints-realtime'))
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'citizen_complaints',
+        },
+        (payload) => {
+          if (payload.new) {
+            onInsert(mapRowToComplaint(payload.new));
+          }
         }
-      }
-    )
-    .on(
-      'postgres_changes',
-      {
-        event: 'UPDATE',
-        schema: 'public',
-        table: 'citizen_complaints',
-      },
-      (payload) => {
-        if (payload.new) {
-          onUpdate(mapRowToComplaint(payload.new));
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'citizen_complaints',
+        },
+        (payload) => {
+          if (payload.new) {
+            onUpdate(mapRowToComplaint(payload.new));
+          }
         }
-      }
-    )
-    .subscribe();
+      )
+      .subscribe();
 
-  return () => {
-    client.removeChannel(channel);
-  };
+    return () => {
+      try {
+        void client.removeChannel(channel);
+      } catch {}
+    };
+  } catch (err) {
+    console.warn('[Supabase] Realtime complaints subscription skipped:', err);
+    return () => {};
+  }
 }
 
 /**
@@ -904,38 +917,45 @@ export function subscribeToPersonnel(
   const client = getSupabaseClient();
   if (!client) return () => {};
 
-  const channel = client
-    .channel('personnel-realtime-channel')
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'field_inspectors' },
-      () => onChanged()
-    )
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'action_workers' },
-      () => onChanged()
-    )
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'departmental_roster' },
-      () => onChanged()
-    )
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'departmental_personnel' },
-      () => onChanged()
-    )
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'citizen_complaints' },
-      () => onChanged()
-    )
-    .subscribe();
+  try {
+    const channel = client
+      .channel(makeUniqueChannelName('personnel-realtime-channel'))
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'field_inspectors' },
+        () => onChanged()
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'action_workers' },
+        () => onChanged()
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'departmental_roster' },
+        () => onChanged()
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'departmental_personnel' },
+        () => onChanged()
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'citizen_complaints' },
+        () => onChanged()
+      )
+      .subscribe();
 
-  return () => {
-    client.removeChannel(channel);
-  };
+    return () => {
+      try {
+        void client.removeChannel(channel);
+      } catch {}
+    };
+  } catch (err) {
+    console.warn('[Supabase] Realtime personnel subscription skipped:', err);
+    return () => {};
+  }
 }
 
 /**
@@ -1225,15 +1245,22 @@ export function subscribeToDistrictTeam(onTeamChanged: () => void): () => void {
   const client = getSupabaseClient();
   if (!client) return () => {};
 
-  const channel = client
-    .channel('district-team-realtime')
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'field_inspectors' }, () => onTeamChanged())
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'action_workers' }, () => onTeamChanged())
-    .subscribe();
+  try {
+    const channel = client
+      .channel(makeUniqueChannelName('district-team-realtime'))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'field_inspectors' }, () => onTeamChanged())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'action_workers' }, () => onTeamChanged())
+      .subscribe();
 
-  return () => {
-    client.removeChannel(channel);
-  };
+    return () => {
+      try {
+        void client.removeChannel(channel);
+      } catch {}
+    };
+  } catch (err) {
+    console.warn('[Supabase] Realtime district team subscription skipped:', err);
+    return () => {};
+  }
 }
 
 /**
@@ -1319,24 +1346,31 @@ export function subscribeToActionWorkers(onChanged: () => void): () => void {
   const client = getSupabaseClient();
   if (!client) return () => {};
 
-  const channel = client
-    .channel('action-workers-realtime-sub')
-    .on(
-      'postgres_changes',
-      {
-        event: '*',
-        schema: 'public',
-        table: 'action_workers',
-      },
-      () => {
-        onChanged();
-      }
-    )
-    .subscribe();
+  try {
+    const channel = client
+      .channel(makeUniqueChannelName('action-workers-realtime-sub'))
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'action_workers',
+        },
+        () => {
+          onChanged();
+        }
+      )
+      .subscribe();
 
-  return () => {
-    client.removeChannel(channel);
-  };
+    return () => {
+      try {
+        void client.removeChannel(channel);
+      } catch {}
+    };
+  } catch (err) {
+    console.warn('[Supabase] Realtime action_workers subscription skipped:', err);
+    return () => {};
+  }
 }
 
 export function mapRowToNodalOfficer(row: any): NodalOfficerAccount {
@@ -1610,24 +1644,31 @@ export function subscribeToFieldInspectors(onChanged: () => void): () => void {
   const client = getSupabaseClient();
   if (!client) return () => {};
 
-  const channel = client
-    .channel('field-inspectors-realtime-sub')
-    .on(
-      'postgres_changes',
-      {
-        event: '*',
-        schema: 'public',
-        table: 'field_inspectors',
-      },
-      () => {
-        onChanged();
-      }
-    )
-    .subscribe();
+  try {
+    const channel = client
+      .channel(makeUniqueChannelName('field-inspectors-realtime-sub'))
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'field_inspectors',
+        },
+        () => {
+          onChanged();
+        }
+      )
+      .subscribe();
 
-  return () => {
-    client.removeChannel(channel);
-  };
+    return () => {
+      try {
+        void client.removeChannel(channel);
+      } catch {}
+    };
+  } catch (err) {
+    console.warn('[Supabase] Realtime field_inspectors subscription skipped:', err);
+    return () => {};
+  }
 }
 
 export async function authenticateFieldInspectorFromSupabase(
