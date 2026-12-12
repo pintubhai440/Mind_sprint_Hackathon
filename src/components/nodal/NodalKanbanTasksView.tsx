@@ -20,7 +20,8 @@ import {
   SupabaseActionWorkerRow,
 } from '../../data/allDistrictsTeamData';
 import { 
-  AP_26_DISTRICTS_MANDALS 
+  AP_26_DISTRICTS_MANDALS,
+  getMandalsForDistrict
 } from '../../data/districtMandalsData';
 import { 
   isDistrictMatch, 
@@ -95,6 +96,111 @@ interface NodalKanbanTasksViewProps {
 
 type StageKey = 'all' | 'unassigned' | 'assigned' | 'in_progress' | 'under_verification' | 'verified_closed';
 
+const VALID_STAGES = new Set<NodalKanbanTask['stage']>([
+  'unassigned',
+  'assigned',
+  'in_progress',
+  'under_verification',
+  'verified_closed',
+]);
+
+const FAKE_COMPLAINT_REFS = new Set([
+  'CMP-AP-2026-112', 'CMP-AP-2026-215', 'CMP-AP-2026-340', 'CMP-AP-2026-478',
+  'CMP-AP-2026-512', 'CMP-AP-2026-589', 'CMP-AP-2026-621', 'CMP-AP-2026-680',
+  'CMP-AP-2026-733', 'CMP-AP-2026-805', 'CMP-AP-2026-867', 'CMP-AP-2026-921',
+  'CMP-AP-2026-954', 'CMP-AP-2026-1021', 'CMP-AP-2026-1077', 'CMP-AP-2026-1132',
+  'CMP-AP-2026-1188', 'CMP-AP-2026-1244', 'CMP-AP-2026-1301', 'CMP-AP-2026-1365',
+  'CMP-AP-2026-1420', 'CMP-AP-2026-1488', 'CMP-AP-2026-1540', 'CMP-AP-2026-1600',
+  'CMP-AP-2026-403', 'CMP-AP-2026-788', 'CMP-AP-2026-MVI4VXGG-9760',
+  'CMP-AP-2026-VZM-902', 'CMP-AP-2026-VZM-903', 'CMP-AP-2026-BOB-003',
+  'CMP-AP-2026-VZM-904', 'CMP-AP-2026-VZM-905', 'CMP-VZ-0192', 'CMP-VZ-0174',
+  'CMP-VZ-0165', 'CMP-VZ-0130', 'CMP-PVM-0177', 'CMP-PVM-0180', 'CMP-PVM-0130'
+]);
+
+function getSafeCoordinates(rawCoords: any): { lat: number; lng: number } {
+  let parsed = rawCoords;
+  if (typeof parsed === 'string') {
+    try {
+      parsed = JSON.parse(parsed);
+    } catch {
+      parsed = null;
+    }
+  }
+  const lat = Number(parsed?.lat ?? parsed?.latitude);
+  const lng = Number(parsed?.lng ?? parsed?.longitude);
+  return {
+    lat: Number.isFinite(lat) ? lat : 18.1124,
+    lng: Number.isFinite(lng) ? lng : 83.4022,
+  };
+}
+
+function normalizeKanbanTask(raw: any, fallbackDistrict: string): NodalKanbanTask | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const sourceRefId = String(raw.sourceRefId || raw.id || '');
+  if (sourceRefId && FAKE_COMPLAINT_REFS.has(sourceRefId)) return null;
+
+  let resolvedDistrict = raw.district ? String(raw.district) : '';
+  let resolvedMandal = raw.mandal ? String(raw.mandal) : '';
+  let resolvedVillage = raw.village ? String(raw.village) : '';
+
+  if (!resolvedDistrict) {
+    const m = resolvedMandal.toLowerCase();
+    if (
+      m.includes('salur') ||
+      m.includes('kurupam') ||
+      m.includes('parvathipuram') ||
+      m.includes('palakonda') ||
+      m.includes('garugubilli') ||
+      m.includes('komarada')
+    ) {
+      resolvedDistrict = 'Parvathipuram Manyam';
+    } else {
+      resolvedDistrict = fallbackDistrict || 'Vizianagaram';
+    }
+  }
+
+  if (resolvedDistrict === 'Parvathipuram Manyam' && resolvedMandal.toLowerCase().includes('bobb')) {
+    resolvedMandal = 'Garugubilli';
+    resolvedVillage = 'Thotapalli Barrage';
+  }
+
+  let stage: NodalKanbanTask['stage'] = VALID_STAGES.has(raw.stage) ? raw.stage : 'unassigned';
+  if (stage === 'in_progress' && !raw.duringPhotoUrl && !raw.afterPhotoUrl) {
+    stage = 'assigned';
+  }
+
+  const distPrefix = (resolvedDistrict || 'AP').slice(0, 3).toUpperCase();
+  const id = String(raw.id || `TSK-${distPrefix}-${Math.floor(100 + Math.random() * 900)}`);
+
+  return {
+    ...raw,
+    id,
+    district: resolvedDistrict,
+    source: (raw.source ? String(raw.source) : 'Citizen Complaint') as NodalKanbanTask['source'],
+    sourceRefId: sourceRefId || id,
+    assetCode: String(raw.assetCode || `AP-${distPrefix}-ASSET-101`),
+    title: String(raw.title || 'Water Asset Rectification Task'),
+    description: String(raw.description || 'Hydraulic remediation task logged in APWRIMS ledger.'),
+    mandal: resolvedMandal,
+    village: resolvedVillage,
+    coordinates: getSafeCoordinates(raw.coordinates),
+    priority: (raw.priority ? String(raw.priority) : 'Critical (Priority 1)') as NodalKanbanTask['priority'],
+    stage,
+    reportedDate: String(raw.reportedDate || new Date().toISOString().split('T')[0]),
+    targetDate: String(raw.targetDate || '48 Hours'),
+  };
+}
+
+function sanitizeTasksList(rawList: unknown, fallbackDistrict: string): NodalKanbanTask[] {
+  if (!Array.isArray(rawList)) return [];
+  const list: NodalKanbanTask[] = [];
+  for (const item of rawList) {
+    const normalized = normalizeKanbanTask(item, fallbackDistrict);
+    if (normalized) list.push(normalized);
+  }
+  return list;
+}
+
 export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
   district,
   onUpdateTaskCount,
@@ -102,46 +208,13 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
   onAssignInspectorToComplaint,
   onUpdateComplaint,
 }) => {
+  const safeDistrict = String(district || 'Vizianagaram');
   const [tasks, setTasks] = useState<NodalKanbanTask[]>(() => {
     try {
       const saved = localStorage.getItem('nir_nodal_tasks');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const fakeComplaintRefs = new Set([
-            'CMP-AP-2026-112', 'CMP-AP-2026-215', 'CMP-AP-2026-340', 'CMP-AP-2026-478',
-            'CMP-AP-2026-512', 'CMP-AP-2026-589', 'CMP-AP-2026-621', 'CMP-AP-2026-680',
-            'CMP-AP-2026-733', 'CMP-AP-2026-805', 'CMP-AP-2026-867', 'CMP-AP-2026-921',
-            'CMP-AP-2026-954', 'CMP-AP-2026-1021', 'CMP-AP-2026-1077', 'CMP-AP-2026-1132',
-            'CMP-AP-2026-1188', 'CMP-AP-2026-1244', 'CMP-AP-2026-1301', 'CMP-AP-2026-1365',
-            'CMP-AP-2026-1420', 'CMP-AP-2026-1488', 'CMP-AP-2026-1540', 'CMP-AP-2026-1600',
-            'CMP-AP-2026-403', 'CMP-AP-2026-788', 'CMP-AP-2026-MVI4VXGG-9760',
-            'CMP-AP-2026-VZM-902', 'CMP-AP-2026-VZM-903', 'CMP-AP-2026-BOB-003',
-            'CMP-AP-2026-VZM-904', 'CMP-AP-2026-VZM-905', 'CMP-VZ-0192', 'CMP-VZ-0174',
-            'CMP-VZ-0165', 'CMP-VZ-0130', 'CMP-PVM-0177', 'CMP-PVM-0180', 'CMP-PVM-0130'
-          ]);
-          // Sanitize & stamp district on legacy un-stamped tasks, and filter fake test complaints
-          const sanitized = parsed
-            .filter((t: NodalKanbanTask) => !t.sourceRefId || !fakeComplaintRefs.has(t.sourceRefId))
-            .map((t: NodalKanbanTask) => {
-            if (!t.district) {
-              const m = (t.mandal || '').toLowerCase();
-              if (m.includes('salur') || m.includes('kurupam') || m.includes('parvathipuram') || m.includes('palakonda') || m.includes('garugubilli') || m.includes('komarada')) {
-                return { ...t, district: 'Parvathipuram Manyam' };
-              }
-              return { ...t, district: 'Vizianagaram' };
-            }
-            if (t.district === 'Parvathipuram Manyam' && t.mandal.toLowerCase().includes('bobb')) {
-              return { ...t, mandal: 'Garugubilli', village: 'Thotapalli Barrage' };
-            }
-            // If task was prematurely moved to in_progress without any actual field progress/photos, reset to assigned
-            if (t.stage === 'in_progress' && !t.duringPhotoUrl && !t.afterPhotoUrl) {
-              return { ...t, stage: 'assigned' as const };
-            }
-            return t;
-          });
-          return sanitized;
-        }
+        return sanitizeTasksList(parsed, safeDistrict);
       }
     } catch {}
     return [];
@@ -149,14 +222,22 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
 
   // Dynamically bridge real complaints from Supabase / citizen grievance into Kanban tasks
   useEffect(() => {
-    if (!complaints || complaints.length === 0) return;
+    if (!Array.isArray(complaints) || complaints.length === 0) return;
 
     setTasks((prev: NodalKanbanTask[]): NodalKanbanTask[] => {
-      const taskMap = new Map<string, NodalKanbanTask>(prev.map((t) => [t.sourceRefId || t.id, t]));
+      const taskMap = new Map<string, NodalKanbanTask>(
+        prev
+          .filter((t): t is NodalKanbanTask => Boolean(t && (t.sourceRefId || t.id)))
+          .map((t) => [String(t.sourceRefId || t.id), t])
+      );
       let hasChanges = false;
 
       complaints.forEach((c) => {
-        const existing = taskMap.get(c.id);
+        if (!c || !c.id) return;
+        const complaintId = String(c.id);
+        const complaintDistrict = String(c.district || safeDistrict);
+        const complaintMandal = String(c.mandal || '');
+        const existing = taskMap.get(complaintId);
         const stage: NodalKanbanTask['stage'] = 
           c.status === 'RESOLVED' ? 'verified_closed' :
           c.status === 'VERIFICATION_PENDING' ? 'under_verification' :
@@ -166,23 +247,24 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
 
         if (!existing) {
           hasChanges = true;
+          const numericSuffix = complaintId.replace(/\D/g, '').slice(-4) || '001';
           const newTask: NodalKanbanTask = {
-            id: `TSK-${(c.district || district).slice(0, 3).toUpperCase()}-${c.id.replace(/\D/g, '').slice(-4) || '001'}`,
-            district: c.district || district,
+            id: `TSK-${complaintDistrict.slice(0, 3).toUpperCase()}-${numericSuffix}`,
+            district: complaintDistrict,
             source: 'Citizen Complaint',
-            sourceRefId: c.id,
-            assetCode: `AP-${(c.district || district).slice(0, 3).toUpperCase()}-${(c.mandal || 'GEN').slice(0, 3).toUpperCase()}-${c.id.replace(/\D/g, '').slice(-4) || '101'}`,
-            title: c.locationLandmark || c.wasteType || 'Citizen Water Grievance',
-            description: c.shortDescription || 'Citizen reported water obstruction awaiting statutory triage.',
-            mandal: c.mandal || '',
-            village: c.village || '',
+            sourceRefId: complaintId,
+            assetCode: `AP-${complaintDistrict.slice(0, 3).toUpperCase()}-${(complaintMandal || 'GEN').slice(0, 3).toUpperCase()}-${complaintId.replace(/\D/g, '').slice(-4) || '101'}`,
+            title: String(c.locationLandmark || c.wasteType || 'Citizen Water Grievance'),
+            description: String(c.shortDescription || 'Citizen reported water obstruction awaiting statutory triage.'),
+            mandal: complaintMandal,
+            village: String(c.village || ''),
             ayacutHa: 300,
-            cadastralRef: `CAD-${c.id}`,
-            surveyParcel: `SY-${c.id.slice(-4)}`,
-            coordinates: c.coordinates || { lat: 18.1124, lng: 83.4022 },
+            cadastralRef: `CAD-${complaintId}`,
+            surveyParcel: `SY-${complaintId.slice(-4)}`,
+            coordinates: getSafeCoordinates(c.coordinates),
             priority: 'Critical (Priority 1)',
             stage,
-            reportedDate: c.submittedAt,
+            reportedDate: String(c.submittedAt || new Date().toISOString().split('T')[0]),
             targetDate: '24-48 Hours',
             beforePhotoUrl: c.photoUrl,
             verificationInspectorName: c.assignedInspector,
@@ -192,10 +274,10 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
             assignedWorkerId: c.assignedEngineerId,
             assignedWorkerPhone: c.assignedEngineerPhone,
           };
-          taskMap.set(c.id, newTask);
+          taskMap.set(complaintId, newTask);
         } else if (existing.stage !== stage || existing.verificationInspectorName !== c.assignedInspector || existing.assignedWorkerName !== c.assignedEngineer) {
           hasChanges = true;
-          taskMap.set(c.id, {
+          taskMap.set(complaintId, {
             ...existing,
             stage,
             verificationInspectorName: c.assignedInspector || existing.verificationInspectorName,
@@ -215,7 +297,7 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
       } catch {}
       return updated;
     });
-  }, [complaints, district]);
+  }, [complaints, safeDistrict]);
 
   // Real-time synchronization across role dashboards (Inspector, Worker, Nodal)
   useEffect(() => {
@@ -224,8 +306,9 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
         const saved = localStorage.getItem('nir_nodal_tasks');
         if (saved) {
           const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setTasks(parsed);
+          const sanitized = sanitizeTasksList(parsed, safeDistrict);
+          if (sanitized.length > 0) {
+            setTasks(sanitized);
           }
         }
       } catch {}
@@ -236,7 +319,7 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
       window.removeEventListener('nir_tasks_updated', handleSyncTasks);
       window.removeEventListener('storage', handleSyncTasks);
     };
-  }, []);
+  }, [safeDistrict]);
 
   const [viewMode, setViewMode] = useState<'queue' | 'board' | 'table'>('queue');
   const [selectedStage, setSelectedStage] = useState<StageKey>('all');
@@ -293,43 +376,44 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
     const seenIds = new Set<string>();
     const finalList: SupabaseFieldInspectorRow[] = [];
     for (const insp of liveInspectors) {
-      if (isDistrictMatch(insp.district, district)) {
-        const key = insp.inspector_id.toLowerCase();
-        if (!seenIds.has(key)) {
+      if (insp && isDistrictMatch(insp.district, safeDistrict)) {
+        const key = String(insp.inspector_id || '').toLowerCase();
+        if (key && !seenIds.has(key)) {
           seenIds.add(key);
           finalList.push(insp);
         }
       }
     }
     return finalList.length > 0 ? finalList : liveInspectors.slice(0, 5);
-  }, [district, liveInspectors]);
+  }, [safeDistrict, liveInspectors]);
 
   // Dynamically calculate real-time active case count for an inspector (100% strictly real data)
   const getInspectorActiveCasesCount = (insp: SupabaseFieldInspectorRow) => {
     const activeIssueIds = new Set<string>();
+    const inspIdLower = String(insp?.inspector_id || '').toLowerCase();
 
     // 1. Check Kanban tasks assigned to this inspector that are not verified_closed
     tasks.forEach((t) => {
-      if (t.stage !== 'verified_closed') {
+      if (t && t.stage !== 'verified_closed') {
         const isIdMatch = Boolean(
-          t.verificationInspectorId && t.verificationInspectorId.toLowerCase() === insp.inspector_id.toLowerCase()
+          inspIdLower && t.verificationInspectorId && String(t.verificationInspectorId).toLowerCase() === inspIdLower
         );
         const isNameMatch = Boolean(
           t.verificationInspectorName && isInspectorNameMatch(t.verificationInspectorName, insp)
         );
         if (isIdMatch || isNameMatch) {
-          activeIssueIds.add(t.sourceRefId || t.id);
+          activeIssueIds.add(String(t.sourceRefId || t.id));
         }
       }
     });
 
     // 2. Check complaints assigned to this inspector that are not resolved or rejected
-    complaints.forEach((c) => {
-      if (c.status !== 'RESOLVED' && c.status !== 'REJECTED') {
-        const isIdMatch = Boolean(c.assignedInspectorId && c.assignedInspectorId.toLowerCase() === insp.inspector_id.toLowerCase());
+    (complaints || []).forEach((c) => {
+      if (c && c.status !== 'RESOLVED' && c.status !== 'REJECTED') {
+        const isIdMatch = Boolean(inspIdLower && c.assignedInspectorId && String(c.assignedInspectorId).toLowerCase() === inspIdLower);
         const isNameMatch = Boolean(c.assignedInspector && isInspectorNameMatch(c.assignedInspector, insp));
         if (isIdMatch || isNameMatch) {
-          activeIssueIds.add(c.id);
+          activeIssueIds.add(String(c.id));
         }
       }
     });
@@ -340,11 +424,11 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
   // Dynamically obtain Action Workers / Remediation Crews for this district (100% live Supabase synced)
   const districtActionWorkers = useMemo(() => {
     const list = liveWorkers.filter((w) =>
-      isDistrictMatch(w.district, district)
+      w && isDistrictMatch(w.district, safeDistrict)
     );
     if (list.length > 0) return list;
     return liveWorkers.slice(0, 5);
-  }, [district, liveWorkers]);
+  }, [safeDistrict, liveWorkers]);
 
   // Assign Modal Form Inputs
   const [priorityOverride, setPriorityOverride] = useState<string>('Critical (Priority 1) - Mandated 48h SLA');
@@ -356,21 +440,23 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
   // Auto-initialize selections whenever assigningTask changes
   useEffect(() => {
     if (assigningTask) {
+      const targetInspId = String(assigningTask.verificationInspectorId || '').toLowerCase();
       const defaultInsp =
-        (assigningTask.verificationInspectorId &&
-          districtInspectors.find((i) => i.inspector_id.toLowerCase() === assigningTask.verificationInspectorId!.toLowerCase())) ||
+        (targetInspId &&
+          districtInspectors.find((i) => String(i.inspector_id || '').toLowerCase() === targetInspId)) ||
         districtInspectors[0];
       setSelectedInspectorId(defaultInsp ? defaultInsp.inspector_id : '');
 
+      const targetWorkerId = String(assigningTask.assignedWorkerId || '').toLowerCase();
       const defaultWorker =
-        (assigningTask.assignedWorkerId &&
-          districtActionWorkers.find((w) => w.worker_id.toLowerCase() === assigningTask.assignedWorkerId!.toLowerCase())) ||
+        (targetWorkerId &&
+          districtActionWorkers.find((w) => String(w.worker_id || '').toLowerCase() === targetWorkerId)) ||
         districtActionWorkers[0];
       setSelectedWorkerId(defaultWorker ? defaultWorker.worker_id : '');
 
       setPriorityOverride(
-        assigningTask.priority.includes('Critical') 
-          ? 'Critical (Priority 1) - Mandated 48h SLA' 
+        String(assigningTask.priority || '').includes('Critical')
+          ? 'Critical (Priority 1) - Mandated 48h SLA'
           : 'High Priority (Level 2) - Mandated 72h SLA'
       );
       setNodalInstructions('Urgent physical site verification ordered under 24h statutory APWRIMS directive. Perform GPS cross-check, capture 4 guided angle photos, and measure TDS water quality before authorizing civil work.');
@@ -379,43 +465,55 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
 
   // STRICT DATA ISOLATION: Current district's tasks only
   const currentDistrictTasks = useMemo(() => {
-    return tasks.filter((t) => isDistrictMatch(t.district || 'Vizianagaram', district));
-  }, [tasks, district]);
+    return tasks.filter((t) => t && isDistrictMatch(t.district || 'Vizianagaram', safeDistrict));
+  }, [tasks, safeDistrict]);
 
   // Dynamically extract mandals strictly for THIS district
   const availableMandals = useMemo(() => {
-    const officialMandals = AP_26_DISTRICTS_MANDALS[district] || [];
-    const fromTasks = currentDistrictTasks.map((t) => t.mandal).filter(Boolean);
+    const officialMandals = getMandalsForDistrict(safeDistrict) || AP_26_DISTRICTS_MANDALS[safeDistrict] || [];
+    const fromTasks = currentDistrictTasks.map((t) => String(t.mandal || '').trim()).filter(Boolean);
     const combined = Array.from(new Set([...officialMandals, ...fromTasks]))
+      .map((m) => String(m || '').trim())
       .filter((m) => {
+        if (!m) return false;
         // Strict boundary: Bobbili ONLY belongs to Vizianagaram
-        if (m.toLowerCase() === 'bobbili' && !isDistrictMatch(district, 'Vizianagaram')) return false;
+        if (m.toLowerCase() === 'bobbili' && !isDistrictMatch(safeDistrict, 'Vizianagaram')) return false;
         // Salur / Kurupam ONLY belongs to Parvathipuram Manyam
-        if ((m.toLowerCase() === 'salur' || m.toLowerCase() === 'kurupam') && isDistrictMatch(district, 'Vizianagaram')) return false;
+        if ((m.toLowerCase() === 'salur' || m.toLowerCase() === 'kurupam') && isDistrictMatch(safeDistrict, 'Vizianagaram')) return false;
         return true;
       })
       .sort();
     return combined;
-  }, [district, currentDistrictTasks]);
+  }, [safeDistrict, currentDistrictTasks]);
 
   // Filtered Tasks (Global query, mandal, source, priority, overdue) scoped strictly to this district
   const baseFilteredTasks = useMemo(() => {
     return currentDistrictTasks.filter((t) => {
       const q = searchQuery.trim().toLowerCase();
+      const idStr = String(t.id || '').toLowerCase();
+      const titleStr = String(t.title || '').toLowerCase();
+      const descStr = String(t.description || '').toLowerCase();
+      const assetStr = String(t.assetCode || '').toLowerCase();
+      const mandalStr = String(t.mandal || '').toLowerCase();
+      const villageStr = String(t.village || '').toLowerCase();
+      const workerStr = String(t.assignedWorkerName || '').toLowerCase();
+      const sourceStr = String(t.source || '').toLowerCase();
+      const priorityStr = String(t.priority || '').toLowerCase();
+
       const matchesSearch =
         !q ||
-        t.id.toLowerCase().includes(q) ||
-        t.title.toLowerCase().includes(q) ||
-        t.description.toLowerCase().includes(q) ||
-        t.assetCode.toLowerCase().includes(q) ||
-        t.mandal.toLowerCase().includes(q) ||
-        (t.village && t.village.toLowerCase().includes(q)) ||
-        (t.assignedWorkerName && t.assignedWorkerName.toLowerCase().includes(q));
+        idStr.includes(q) ||
+        titleStr.includes(q) ||
+        descStr.includes(q) ||
+        assetStr.includes(q) ||
+        mandalStr.includes(q) ||
+        (villageStr && villageStr.includes(q)) ||
+        (workerStr && workerStr.includes(q));
 
-      const matchesMandal = selectedMandal === 'all' || t.mandal.toLowerCase() === selectedMandal.toLowerCase();
-      const matchesSource = selectedSource === 'all' || t.source.toLowerCase().includes(selectedSource.toLowerCase());
-      const matchesPriority = selectedPriority === 'all' || t.priority.toLowerCase().includes(selectedPriority.toLowerCase());
-      const matchesOverdue = !onlyOverdue || t.slaBreached;
+      const matchesMandal = selectedMandal === 'all' || mandalStr === selectedMandal.toLowerCase();
+      const matchesSource = selectedSource === 'all' || sourceStr.includes(selectedSource.toLowerCase());
+      const matchesPriority = selectedPriority === 'all' || priorityStr.includes(selectedPriority.toLowerCase());
+      const matchesOverdue = !onlyOverdue || Boolean(t.slaBreached);
 
       return matchesSearch && matchesMandal && matchesSource && matchesPriority && matchesOverdue;
     });
@@ -1231,16 +1329,16 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
                     {/* Top Row: Provenance & Priority */}
                     <div className="flex items-center justify-between gap-1.5">
                       <span className="text-[10px] font-mono font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200 truncate">
-                        {t.source}
+                        {t.source || 'Citizen Complaint'}
                       </span>
                       <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md shrink-0 ${
-                        t.priority.includes('Critical')
+                        String(t.priority || '').includes('Critical')
                           ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                          : t.priority.includes('High')
+                          : String(t.priority || '').includes('High')
                           ? 'bg-amber-50 text-amber-800 border border-amber-200'
                           : 'bg-slate-100 text-slate-700 border border-slate-200'
                       }`}>
-                        {t.priority.includes('Critical') ? 'Critical (P1)' : t.priority.includes('High') ? 'High (P2)' : t.priority}
+                        {String(t.priority || '').includes('Critical') ? 'Critical (P1)' : String(t.priority || '').includes('High') ? 'High (P2)' : (t.priority || 'Routine')}
                       </span>
                     </div>
 
@@ -1380,14 +1478,14 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
                   >
                     <div className="flex items-center justify-between gap-1">
                       <span className="text-[9px] font-mono font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
-                        {t.source}
+                        {t.source || 'Citizen Complaint'}
                       </span>
                       <span className={`text-[9px] font-bold px-2 py-0.5 rounded-md ${
-                        t.priority.includes('Critical')
+                        String(t.priority || '').includes('Critical')
                           ? 'bg-rose-50 text-rose-700 border border-rose-200'
                           : 'bg-amber-50 text-amber-800 border border-amber-200'
                       }`}>
-                        {t.priority.includes('Critical') ? 'Critical' : 'High'}
+                        {String(t.priority || '').includes('Critical') ? 'Critical' : 'High'}
                       </span>
                     </div>
 
@@ -1713,11 +1811,11 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
                       </td>
                       <td className="py-3.5 px-4">
                         <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                          t.priority.includes('Critical')
+                          String(t.priority || '').includes('Critical')
                             ? 'bg-rose-50 text-rose-700 border border-rose-200'
                             : 'bg-amber-50 text-amber-800 border border-amber-200'
                         }`}>
-                          {t.priority}
+                          {t.priority || 'Routine'}
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-slate-700">
@@ -1733,7 +1831,7 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
                             ? 'bg-purple-50 text-purple-700'
                             : 'bg-slate-100 text-slate-700'
                         }`}>
-                          {t.stage.replace('_', ' ')}
+                          {String(t.stage || 'unassigned').replace('_', ' ')}
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-right">
@@ -1822,7 +1920,7 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
                   >
                     {currentDistrictTasks.map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.id} • {t.mandal} • {t.title.slice(0, 42)}... ({t.stage.replace('_', ' ')})
+                        {t.id} • {t.mandal || safeDistrict} • {String(t.title || '').slice(0, 42)}... ({String(t.stage || 'unassigned').replace('_', ' ')})
                       </option>
                     ))}
                   </select>
@@ -1929,7 +2027,7 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
                     <div className="p-2.5 bg-white rounded-xl border border-sky-200/90 flex items-center justify-between gap-2 text-[11px]">
                       <div className="flex items-center gap-2">
                         <div className="w-8 h-8 rounded-lg bg-sky-100 text-[#0077b6] font-bold text-xs flex items-center justify-center shrink-0">
-                          {activeInsp.full_name.slice(0, 2).toUpperCase()}
+                          {String(activeInsp.full_name || 'FI').slice(0, 2).toUpperCase()}
                         </div>
                         <div>
                           <strong className="text-slate-900 block leading-tight">{activeInsp.full_name}</strong>
@@ -2019,9 +2117,10 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
       {inspectingTask && (() => {
         const { currentStepNumber, steps } = getTimelineSteps(inspectingTask);
 
+        const safeModalCoords = getSafeCoordinates(inspectingTask.coordinates);
         const handleCopyCoordinates = () => {
-          const text = `${inspectingTask.coordinates.lat.toFixed(4)}, ${inspectingTask.coordinates.lng.toFixed(4)}`;
-          navigator.clipboard.writeText(text);
+          const text = `${safeModalCoords.lat.toFixed(4)}, ${safeModalCoords.lng.toFixed(4)}`;
+          navigator.clipboard?.writeText?.(text);
           setCopiedCoords(true);
           setTimeout(() => setCopiedCoords(false), 2000);
         };
@@ -2047,16 +2146,16 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
 
                   <div className="flex items-center gap-2">
                     <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full flex items-center gap-1.5 ${
-                      inspectingTask.priority.includes('Critical')
+                      String(inspectingTask.priority || '').includes('Critical')
                         ? 'bg-rose-500/20 text-rose-200 border border-rose-400/40 shadow-xs'
-                        : inspectingTask.priority.includes('High')
+                        : String(inspectingTask.priority || '').includes('High')
                         ? 'bg-amber-500/20 text-amber-200 border border-amber-400/40'
                         : 'bg-sky-500/20 text-sky-200 border border-sky-400/40'
                     }`}>
                       <span className={`w-1.5 h-1.5 rounded-full ${
-                        inspectingTask.priority.includes('Critical') ? 'bg-rose-400 animate-pulse' : 'bg-amber-400'
+                        String(inspectingTask.priority || '').includes('Critical') ? 'bg-rose-400 animate-pulse' : 'bg-amber-400'
                       }`}></span>
-                      <span>{inspectingTask.priority}</span>
+                      <span>{inspectingTask.priority || 'Routine'}</span>
                     </span>
 
                     <button 
@@ -2285,7 +2384,7 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
                             <div>
                               <span className="text-[10px] text-slate-400 block font-bold uppercase tracking-wider font-mono">Hydrological GPS</span>
                               <strong className="text-slate-800 font-mono text-xs">
-                                {inspectingTask.coordinates.lat.toFixed(4)}°N, {inspectingTask.coordinates.lng.toFixed(4)}°E
+                                {safeModalCoords.lat.toFixed(4)}°N, {safeModalCoords.lng.toFixed(4)}°E
                               </strong>
                             </div>
                             <button
@@ -2381,7 +2480,7 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
                       <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
                         <div className="flex items-center gap-2.5">
                           <div className="w-9 h-9 rounded-xl bg-sky-100 text-[#0077b6] font-bold text-xs flex items-center justify-center border border-sky-200">
-                            {inspectingTask.assignedWorkerName ? inspectingTask.assignedWorkerName.slice(0, 2).toUpperCase() : 'NA'}
+                            {inspectingTask.assignedWorkerName ? String(inspectingTask.assignedWorkerName).slice(0, 2).toUpperCase() : 'NA'}
                           </div>
                           <div>
                             <strong className="text-slate-900 block leading-tight text-xs">
@@ -2407,7 +2506,7 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
                             ? 'bg-indigo-100 text-indigo-800'
                             : 'bg-emerald-100 text-emerald-800'
                         }`}>
-                          {inspectingTask.stage === 'unassigned' ? 'Unassigned' : inspectingTask.stage.replace('_', ' ')}
+                          {inspectingTask.stage === 'unassigned' ? 'Unassigned' : String(inspectingTask.stage || 'unassigned').replace('_', ' ')}
                         </span>
                       </div>
 
@@ -2415,7 +2514,7 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
                       <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
                         <div className="flex items-center gap-2.5">
                           <div className="w-9 h-9 rounded-xl bg-purple-100 text-purple-800 font-bold text-xs flex items-center justify-center border border-purple-200">
-                            {inspectingTask.verificationInspectorName ? inspectingTask.verificationInspectorName.slice(0, 2).toUpperCase() : 'IN'}
+                            {inspectingTask.verificationInspectorName ? String(inspectingTask.verificationInspectorName).slice(0, 2).toUpperCase() : 'IN'}
                           </div>
                           <div>
                             <strong className="text-slate-900 block leading-tight text-xs">

@@ -8,7 +8,7 @@
  *   - public.action_workers (132 verified rows)
  */
 
-import { TeamMemberProfile } from './nodalOfficerData';
+import type { TeamMemberProfile } from './nodalOfficerData';
 import { isDistrictMatch } from '../utils/inspectorFilter';
 
 export interface SupabaseFieldInspectorRow {

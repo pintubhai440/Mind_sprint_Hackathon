@@ -8,8 +8,8 @@
  * Strictly prevents inspectors from seeing other inspectors' work.
  */
 
-import { CitizenComplaint } from '../types/nirikshan';
-import { SupabaseFieldInspectorRow } from '../data/allDistrictsTeamData';
+import type { CitizenComplaint } from '../types/nirikshan';
+import type { SupabaseFieldInspectorRow } from '../data/allDistrictsTeamData';
 
 /**
  * Normalizes an inspector name by removing honorifics and punctuation

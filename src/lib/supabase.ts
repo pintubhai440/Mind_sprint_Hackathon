@@ -181,34 +181,69 @@ export function clearSupabaseCredentials() {
  * Maps a database row into the TypeScript CitizenComplaint interface
  */
 export function mapRowToComplaint(row: any): CitizenComplaint {
+  let coords: any = row?.coordinates;
+  if (typeof coords === 'string') {
+    try {
+      coords = JSON.parse(coords);
+    } catch {
+      coords = null;
+    }
+  }
+  const latNum = Number(coords?.lat ?? coords?.latitude);
+  const lngNum = Number(coords?.lng ?? coords?.longitude);
+  const safeCoordinates = {
+    lat: Number.isFinite(latNum) ? latNum : 18.1124,
+    lng: Number.isFinite(lngNum) ? lngNum : 83.4022,
+  };
+
+  let inspectionReport = row?.inspection_report;
+  if (typeof inspectionReport === 'string') {
+    try {
+      inspectionReport = JSON.parse(inspectionReport);
+    } catch {
+      inspectionReport = undefined;
+    }
+  }
+
+  let workExecution = row?.work_execution;
+  if (typeof workExecution === 'string') {
+    try {
+      workExecution = JSON.parse(workExecution);
+    } catch {
+      workExecution = undefined;
+    }
+  }
+
   return {
-    id: row.id,
-    citizenName: row.citizen_name || 'Verified Citizen',
-    citizenAge: Number(row.citizen_age) || 30,
-    citizenGender: row.citizen_gender || 'Other',
-    citizenPhone: row.citizen_phone || '',
-    state: row.state || 'Andhra Pradesh',
-    district: row.district || 'Vizianagaram',
-    mandal: row.mandal || '',
-    village: row.village || '',
-    locationLandmark: row.location_landmark || '',
-    coordinates: typeof row.coordinates === 'object' && row.coordinates !== null 
-      ? row.coordinates 
-      : { lat: 18.1124, lng: 83.4022 },
-    wasteType: row.waste_type || undefined,
-    shortDescription: row.short_description || '',
-    photoUrl: row.photo_url || undefined,
-    submittedAt: row.submitted_at || new Date().toISOString(),
-    status: row.status || 'SUBMITTED',
-    assignedNodalOfficer: row.assigned_nodal_officer || 'District Nodal Officer',
-    assignedInspector: row.assigned_inspector || undefined,
-    assignedInspectorId: row.assigned_inspector_id || row.inspection_report?.inspectorId || undefined,
-    assignedInspectorPhone: row.assigned_inspector_phone || undefined,
-    assignedEngineer: row.assigned_engineer || undefined,
-    assignedEngineerId: row.assigned_engineer_id || row.work_execution?.workerId || row.work_execution?.engineerId || undefined,
-    assignedEngineerPhone: row.assigned_engineer_phone || undefined,
-    inspectionReport: row.inspection_report || undefined,
-    workExecution: row.work_execution || undefined,
+    id: String(row?.id ?? ''),
+    citizenName: String(row?.citizen_name || 'Verified Citizen'),
+    citizenAge: Number(row?.citizen_age) || 30,
+    citizenGender: (row?.citizen_gender || 'Other') as any,
+    citizenPhone: String(row?.citizen_phone || ''),
+    state: String(row?.state || 'Andhra Pradesh'),
+    district: String(row?.district || 'Vizianagaram'),
+    mandal: String(row?.mandal || ''),
+    village: String(row?.village || ''),
+    locationLandmark: String(row?.location_landmark || ''),
+    coordinates: safeCoordinates,
+    wasteType: row?.waste_type ? String(row.waste_type) : undefined,
+    shortDescription: String(row?.short_description || ''),
+    photoUrl: row?.photo_url ? String(row.photo_url) : undefined,
+    submittedAt: String(row?.submitted_at || new Date().toISOString()),
+    status: (row?.status || 'SUBMITTED') as any,
+    assignedNodalOfficer: String(row?.assigned_nodal_officer || 'District Nodal Officer'),
+    assignedInspector: row?.assigned_inspector ? String(row.assigned_inspector) : undefined,
+    assignedInspectorId: (row?.assigned_inspector_id || inspectionReport?.inspectorId)
+      ? String(row?.assigned_inspector_id || inspectionReport?.inspectorId)
+      : undefined,
+    assignedInspectorPhone: row?.assigned_inspector_phone ? String(row.assigned_inspector_phone) : undefined,
+    assignedEngineer: row?.assigned_engineer ? String(row.assigned_engineer) : undefined,
+    assignedEngineerId: (row?.assigned_engineer_id || workExecution?.workerId || workExecution?.engineerId)
+      ? String(row?.assigned_engineer_id || workExecution?.workerId || workExecution?.engineerId)
+      : undefined,
+    assignedEngineerPhone: row?.assigned_engineer_phone ? String(row.assigned_engineer_phone) : undefined,
+    inspectionReport: inspectionReport && typeof inspectionReport === 'object' ? inspectionReport : undefined,
+    workExecution: workExecution && typeof workExecution === 'object' ? workExecution : undefined,
   };
 }
 

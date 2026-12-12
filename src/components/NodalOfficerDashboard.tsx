@@ -42,6 +42,7 @@ import { NodalInspectionScheduleView } from './nodal/NodalInspectionScheduleView
 import { NodalKanbanTasksView } from './nodal/NodalKanbanTasksView';
 import { NodalTeamManagementView } from './nodal/NodalTeamManagementView';
 import { NodalMonthlyReviewView } from './nodal/NodalMonthlyReviewView';
+import { ErrorBoundary } from './ErrorBoundary';
 import { 
   Building2, 
   AlertTriangle, 
@@ -1631,60 +1632,68 @@ export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
 
       {/* 1. MAP (Real Satellite Surveillance & Hydrological GIS) */}
       {activeTab === 'map' && (
-        <div className="space-y-4">
-          <DistrictNodalSatelliteMap
+        <ErrorBoundary moduleName="District Satellite GIS Map">
+          <div className="space-y-4">
+            <DistrictNodalSatelliteMap
+              district={currentDistrict}
+              complaints={districtComplaints}
+              waterBodies={districtWaterBodies}
+              selectedAsset={selectedAssetForMap}
+              onClearSelectedAsset={() => setSelectedAssetForMap(null)}
+              onBackToAssets={() => setActiveTab('assets')}
+              onAssignInspector={(complaint) => {
+                setSelectedComplaintForInspector(complaint);
+              }}
+              onAssignEngineer={(complaint) => {
+                setSelectedComplaintForEngineer(complaint);
+              }}
+              onSelectComplaint={() => {
+                setActiveTab('complaints');
+              }}
+            />
+          </div>
+        </ErrorBoundary>
+      )}
+
+      {/* 2. INSPECTION SCHEDULE (Hydrological Inspection Cadence) */}
+      {activeTab === 'inspections' && (
+        <ErrorBoundary moduleName="Inspection Schedule">
+          <NodalInspectionScheduleView
+            district={currentDistrict}
+            onOpenTaskDetails={() => {
+              setActiveTab('issues_and_tasks');
+            }}
+          />
+        </ErrorBoundary>
+      )}
+
+      {/* 3. COMPLAINTS (Public Complaints Assessment & Inflow - CAM 02) */}
+      {activeTab === 'complaints' && (
+        <ErrorBoundary moduleName="Complaints Assessment">
+          <NodalComplaintsView
             district={currentDistrict}
             complaints={districtComplaints}
-            waterBodies={districtWaterBodies}
-            selectedAsset={selectedAssetForMap}
-            onClearSelectedAsset={() => setSelectedAssetForMap(null)}
-            onBackToAssets={() => setActiveTab('assets')}
             onAssignInspector={(complaint) => {
               setSelectedComplaintForInspector(complaint);
             }}
             onAssignEngineer={(complaint) => {
               setSelectedComplaintForEngineer(complaint);
             }}
-            onSelectComplaint={() => {
-              setActiveTab('complaints');
-            }}
+            onUpdateComplaint={onUpdateComplaint}
           />
-        </div>
-      )}
-
-      {/* 2. INSPECTION SCHEDULE (Hydrological Inspection Cadence) */}
-      {activeTab === 'inspections' && (
-        <NodalInspectionScheduleView
-          district={currentDistrict}
-          onOpenTaskDetails={() => {
-            setActiveTab('issues_and_tasks');
-          }}
-        />
-      )}
-
-      {/* 3. COMPLAINTS (Public Complaints Assessment & Inflow - CAM 02) */}
-      {activeTab === 'complaints' && (
-        <NodalComplaintsView
-          district={currentDistrict}
-          complaints={districtComplaints}
-          onAssignInspector={(complaint) => {
-            setSelectedComplaintForInspector(complaint);
-          }}
-          onAssignEngineer={(complaint) => {
-            setSelectedComplaintForEngineer(complaint);
-          }}
-          onUpdateComplaint={onUpdateComplaint}
-        />
+        </ErrorBoundary>
       )}
 
       {/* 4. ISSUES AND TASKS (Workflow Kanban & Work Orders) */}
       {activeTab === 'issues_and_tasks' && (
-        <NodalKanbanTasksView
-          district={currentDistrict}
-          complaints={complaints}
-          onAssignInspectorToComplaint={onAssignInspector}
-          onUpdateComplaint={onUpdateComplaint}
-        />
+        <ErrorBoundary moduleName="Issues & Tasks Surveillance Console">
+          <NodalKanbanTasksView
+            district={currentDistrict}
+            complaints={complaints}
+            onAssignInspectorToComplaint={onAssignInspector}
+            onUpdateComplaint={onUpdateComplaint}
+          />
+        </ErrorBoundary>
       )}
 
       {/* 5. ASSETS (District Water Bodies & Infiltration Structures) */}
@@ -1756,7 +1765,7 @@ export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
                 </div>
 
                 <div className="flex items-center justify-between text-[11px] pt-1 text-slate-500">
-                  <span>GPS: {w.coordinates.lat.toFixed(3)}°N, {w.coordinates.lng.toFixed(3)}°E</span>
+                  <span>GPS: {Number(w.coordinates?.lat ?? 18.112).toFixed(3)}°N, {Number(w.coordinates?.lng ?? 83.402).toFixed(3)}°E</span>
                   <button
                     onClick={() => {
                       setSelectedAssetForMap(w);
@@ -1776,20 +1785,24 @@ export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
 
       {/* 6. MY TEAM (District Field Team Management) */}
       {activeTab === 'team' && (
-        <NodalTeamManagementView
-          district={currentDistrict}
-        />
+        <ErrorBoundary moduleName="My Team Management">
+          <NodalTeamManagementView
+            district={currentDistrict}
+          />
+        </ErrorBoundary>
       )}
 
       {/* 7. MONTHLY REVIEW & REPORTS (Hydrology Assurance Review & Statutory Dossiers) */}
       {(activeTab === 'monthly_review' || activeTab === 'reports') && (
-        <NodalMonthlyReviewView
-          district={currentDistrict}
-          initialSubTab={activeTab === 'reports' ? 'reports' : 'review'}
-          onDownloadDossierPdf={handleDownloadDossierPdf}
-          complaints={complaints}
-          waterBodies={waterBodies}
-        />
+        <ErrorBoundary moduleName="Monthly Review & Reports">
+          <NodalMonthlyReviewView
+            district={currentDistrict}
+            initialSubTab={activeTab === 'reports' ? 'reports' : 'review'}
+            onDownloadDossierPdf={handleDownloadDossierPdf}
+            complaints={complaints}
+            waterBodies={waterBodies}
+          />
+        </ErrorBoundary>
       )}
 
       {/* 9. SETTINGS (District Operational Configurations) */}
@@ -1903,7 +1916,7 @@ export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
                 >
                   {districtInspectors.map((ins) => (
                     <option key={ins.id} value={ins.id}>
-                      {ins.name} ({ins.phone}) — {ins.officeAddress.split(',')[0]}
+                      {ins.name} ({ins.phone}) — {String(ins.officeAddress || '').split(',')[0]}
                     </option>
                   ))}
                 </select>
