@@ -172,6 +172,7 @@ export function isComplaintAssignedToWorker(
     const cId = String(rawCompWorkerId).toLowerCase().trim();
     if (cId === wId) return true;
     if (cId.replace('sup-wrk-', '') === wId.replace('sup-wrk-', '')) return true;
+    return false;
   }
 
   // Enforce strict district boundary for all name and phone matches
