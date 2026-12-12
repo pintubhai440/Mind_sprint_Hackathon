@@ -41,7 +41,6 @@ interface HydrologicalSlaManagerProps {
   auditLogs: SystemAuditRecord[];
   onAddAuditLog: (log: SystemAuditRecord) => void;
   language?: 'en' | 'hi' | 'te';
-  onOpenDirectoryModal?: () => void;
 }
 
 export interface CalculatedComplaintSla {

@@ -39,17 +39,17 @@ export interface RemediationWorkerProfile {
 }
 
 // -----------------------------------------------------------------------------
-// COMPLETE FIELD INSPECTORS FOR ALL 26 AP DISTRICTS (66 INSPECTORS TOTAL)
+// COMPLETE FIELD INSPECTORS FOR ALL 26 AP DISTRICTS (EXACT 60 SUPABASE ROWS)
 // -----------------------------------------------------------------------------
-const baseInspectors: FieldInspectorProfile[] = COMPLETE_AP_FIELD_INSPECTORS.map((insp) => ({
+export const AP_FIELD_INSPECTORS_ROSTER: FieldInspectorProfile[] = COMPLETE_AP_FIELD_INSPECTORS.map((insp) => ({
   id: insp.inspector_id,
   badgeId: `AP-INSP-${insp.inspector_id.replace(/\D/g, '') || '101'}`,
   name: insp.full_name,
   phone: insp.phone,
   email: insp.email,
   district: insp.district,
-  specialization: insp.meter_id 
-    ? `Calibrated Digital Meter (${insp.meter_id}) • Water Quality & Silt Auditing` 
+  specialization: insp.meter_id
+    ? `Calibrated Digital Meter (${insp.meter_id}) • Water Quality & Silt Auditing`
     : 'TDS Water Quality Testing & Silt Auditing',
   assignedMandals: [insp.mandal || 'Central Command'],
   activeInspectionsCount: insp.open_inspections ?? 0,
@@ -57,28 +57,8 @@ const baseInspectors: FieldInspectorProfile[] = COMPLETE_AP_FIELD_INSPECTORS.map
   avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80',
 }));
 
-// Include statewide apex roving inspector
-const stateInspector: FieldInspectorProfile = {
-  id: 'insp-all-01',
-  badgeId: 'AP-INSP-GEN-001',
-  name: 'Er. R. Sudhakar Reddy',
-  phone: '+91 94408 99112',
-  email: 'r.sudhakar@field.ap.gov.in',
-  district: 'State Level (AP)',
-  specialization: 'Apex Rapid-Response Quality & Physical Re-verification',
-  assignedMandals: ['State-wide Roving'],
-  activeInspectionsCount: 0,
-  rating: 5.0,
-  avatarUrl: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=150&q=80',
-};
-
-export const AP_FIELD_INSPECTORS_ROSTER: FieldInspectorProfile[] = [
-  stateInspector,
-  ...baseInspectors
-];
-
 // -----------------------------------------------------------------------------
-// COMPLETE REMEDIATION WORKERS & CREWS FOR ALL 26 AP DISTRICTS (133 CREWS TOTAL)
+// COMPLETE REMEDIATION WORKERS & CREWS FOR ALL 26 AP DISTRICTS (EXACT 132 SUPABASE ROWS)
 // -----------------------------------------------------------------------------
 export const AP_REMEDIATION_WORKERS_ROSTER: RemediationWorkerProfile[] = COMPLETE_AP_ACTION_WORKERS.map((w) => {
   const leadName = w.name_or_crew || w.contact_person;

@@ -54,6 +54,8 @@ import {
 import confetti from 'canvas-confetti';
 import jsPDF from 'jspdf';
 import { CitizenComplaint, WaterBody } from '../../types/nirikshan';
+import { COMPLETE_AP_FIELD_INSPECTORS, COMPLETE_AP_ACTION_WORKERS } from '../../data/allDistrictsTeamData';
+import { isDistrictMatch } from '../../utils/inspectorFilter';
 
 interface NodalMonthlyReviewViewProps {
   district: string;
@@ -227,7 +229,7 @@ export const NodalMonthlyReviewView: React.FC<NodalMonthlyReviewViewProps> = ({
       title: newDirectiveTitle.trim() || 'Urgent Executive Mandate',
       mandateText: newDirectiveText.trim(),
       targetDate: '31 Oct 2026',
-      nodalOfficer: 'P. Kalyani, District Nodal Hydrologist',
+      nodalOfficer: `${district} District Nodal Officer`,
       statusBadge: 'Legally Recorded',
     };
 
@@ -624,7 +626,7 @@ export const NodalMonthlyReviewView: React.FC<NodalMonthlyReviewViewProps> = ({
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8);
       doc.setTextColor(...darkText);
-      doc.text('P. Kalyani, IAS', 16, currentY + 20);
+      doc.text(`${district} District Nodal Officer`, 16, currentY + 20);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7);
       doc.setTextColor(...mutedText);
@@ -639,7 +641,7 @@ export const NodalMonthlyReviewView: React.FC<NodalMonthlyReviewViewProps> = ({
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8);
       doc.setTextColor(...darkText);
-      doc.text('Er. K. Venkata Ramana, M.Tech', 125, currentY + 20);
+      doc.text('Superintending Engineer (QA & Cadastre)', 125, currentY + 20);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7);
       doc.setTextColor(...mutedText);
@@ -1871,28 +1873,36 @@ export const NodalMonthlyReviewView: React.FC<NodalMonthlyReviewViewProps> = ({
                   </span>
                 </div>
 
-                {/* SMS 1: Executive Engineer */}
+                {/* SMS 1: Action Worker Unit */}
                 <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2">
                   <div className="flex items-center justify-between">
                     <div>
-                      <strong className="text-xs font-bold text-slate-900">Er. T. Venkata Ramana</strong>
-                      <span className="text-[11px] text-slate-500 block">Executive Engineer (Machinery &amp; Earthmover Division) · +91 94401 23456</span>
+                      <strong className="text-xs font-bold text-slate-900">
+                        {(COMPLETE_AP_ACTION_WORKERS.find((w) => isDistrictMatch(w.district, district)) || COMPLETE_AP_ACTION_WORKERS[0]).name_or_crew}
+                      </strong>
+                      <span className="text-[11px] text-slate-500 block">
+                        Action Worker Crew ({district}) · {(COMPLETE_AP_ACTION_WORKERS.find((w) => isDistrictMatch(w.district, district)) || COMPLETE_AP_ACTION_WORKERS[0]).phone}
+                      </span>
                     </div>
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-mono">
                       DELIVERED ✓
                     </span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-white border border-slate-200 font-mono text-[11px] text-slate-700 leading-relaxed">
-                    &ldquo;[AP-WRD DISPATCH ALERT] Priority mandate: Mobilize 3 heavy excavators (JCB 3DX) and 2 suction pump squads for 42 uninspected canal reaches in Anandapuram &amp; Bheemunipatnam feeder canals immediately. Pre-flood emergency clearance SLA active till 28 Oct 2026.&rdquo;
+                    &ldquo;[AP-WRD DISPATCH ALERT] Priority mandate: Mobilize 3 heavy excavators (JCB 3DX) and 2 suction pump squads for 42 uninspected canal reaches in {district} feeder canals immediately. Pre-flood emergency clearance SLA active till 28 Oct 2026.&rdquo;
                   </div>
                 </div>
 
-                {/* SMS 2: Senior Field Inspector */}
+                {/* SMS 2: Field Inspector */}
                 <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2">
                   <div className="flex items-center justify-between">
                     <div>
-                      <strong className="text-xs font-bold text-slate-900">Sri K. Rama Krishna</strong>
-                      <span className="text-[11px] text-slate-500 block">Senior Field Technical Inspector · +91 98480 12345</span>
+                      <strong className="text-xs font-bold text-slate-900">
+                        {(COMPLETE_AP_FIELD_INSPECTORS.find((i) => isDistrictMatch(i.district, district)) || COMPLETE_AP_FIELD_INSPECTORS[0]).full_name}
+                      </strong>
+                      <span className="text-[11px] text-slate-500 block">
+                        Field Water Inspector ({district}) · {(COMPLETE_AP_FIELD_INSPECTORS.find((i) => isDistrictMatch(i.district, district)) || COMPLETE_AP_FIELD_INSPECTORS[0]).phone}
+                      </span>
                     </div>
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-mono">
                       DELIVERED ✓

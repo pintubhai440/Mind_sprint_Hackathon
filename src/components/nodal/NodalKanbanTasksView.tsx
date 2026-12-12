@@ -16,11 +16,9 @@ import {
 import { 
   COMPLETE_AP_FIELD_INSPECTORS, 
   COMPLETE_AP_ACTION_WORKERS, 
-  SupabaseFieldInspectorRow 
+  SupabaseFieldInspectorRow,
+  SupabaseActionWorkerRow,
 } from '../../data/allDistrictsTeamData';
-import { 
-  AP_FIELD_INSPECTORS_ROSTER 
-} from '../../data/operationalRosterData';
 import { 
   AP_26_DISTRICTS_MANDALS 
 } from '../../data/districtMandalsData';
@@ -29,7 +27,12 @@ import {
   isInspectorNameMatch 
 } from '../../utils/inspectorFilter';
 import { CitizenComplaint } from '../../types/nirikshan';
-import { saveComplaintToSupabase } from '../../lib/supabase';
+import {
+  saveComplaintToSupabase,
+  fetchFieldInspectorsFromSupabase,
+  fetchActionWorkersFromSupabase,
+  subscribeToDistrictTeam,
+} from '../../lib/supabase';
 import { 
   CheckCircle2, 
   Clock, 
@@ -261,46 +264,45 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
   const [inspectingTask, setInspectingTask] = useState<NodalKanbanTask | null>(null);
   const [copiedCoords, setCopiedCoords] = useState<boolean>(false);
 
-  // Dynamically obtain all registered Field Inspectors for this district
-  const districtInspectors = useMemo<SupabaseFieldInspectorRow[]>(() => {
-    const list: SupabaseFieldInspectorRow[] = COMPLETE_AP_FIELD_INSPECTORS.filter((insp) =>
-      isDistrictMatch(insp.district, district)
-    );
-    // Also include operational roster inspectors if not present
-    AP_FIELD_INSPECTORS_ROSTER.forEach((r) => {
-      if (isDistrictMatch(r.district, district)) {
-        if (!list.some((existing) => existing.inspector_id.toLowerCase() === r.id.toLowerCase() || isInspectorNameMatch(existing.full_name, { full_name: r.name, inspector_id: r.id } as any))) {
-          list.push({
-            inspector_id: r.id,
-            full_name: r.name,
-            phone: r.phone,
-            email: r.email,
-            district: r.district,
-            mandal: r.assignedMandals[0] || 'Central',
-            nodal_officer_id: `NO-${district.slice(0, 3).toUpperCase()}-01`,
-            languages: 'Telugu/English',
-            status: 'Active',
-            meter_id: `TDS-${district.slice(0, 3).toUpperCase()}-101`,
-            meter_last_calibrated: '2026-04-10',
-            open_inspections: r.activeInspectionsCount ?? 0,
-            overdue_inspections: 0,
-            joined_on: '2025-10-01',
-          });
-        }
-      }
-    });
+  const [liveInspectors, setLiveInspectors] = useState<SupabaseFieldInspectorRow[]>(COMPLETE_AP_FIELD_INSPECTORS);
+  const [liveWorkers, setLiveWorkers] = useState<SupabaseActionWorkerRow[]>(COMPLETE_AP_ACTION_WORKERS);
 
+  useEffect(() => {
+    let active = true;
+    const loadLiveTeam = async () => {
+      const [inspRows, workerRows] = await Promise.all([
+        fetchFieldInspectorsFromSupabase(),
+        fetchActionWorkersFromSupabase(),
+      ]);
+      if (!active) return;
+      if (inspRows && inspRows.length > 0) setLiveInspectors(inspRows);
+      if (workerRows && workerRows.length > 0) setLiveWorkers(workerRows);
+    };
+    loadLiveTeam();
+    const unsub = subscribeToDistrictTeam(() => {
+      loadLiveTeam();
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, []);
+
+  // Dynamically obtain all registered Field Inspectors for this district (100% live Supabase synced)
+  const districtInspectors = useMemo<SupabaseFieldInspectorRow[]>(() => {
     const seenIds = new Set<string>();
     const finalList: SupabaseFieldInspectorRow[] = [];
-    for (const item of list) {
-      const key = item.inspector_id.toLowerCase();
-      if (!seenIds.has(key)) {
-        seenIds.add(key);
-        finalList.push(item);
+    for (const insp of liveInspectors) {
+      if (isDistrictMatch(insp.district, district)) {
+        const key = insp.inspector_id.toLowerCase();
+        if (!seenIds.has(key)) {
+          seenIds.add(key);
+          finalList.push(insp);
+        }
       }
     }
-    return finalList.length > 0 ? finalList : COMPLETE_AP_FIELD_INSPECTORS.slice(0, 5);
-  }, [district]);
+    return finalList.length > 0 ? finalList : liveInspectors.slice(0, 5);
+  }, [district, liveInspectors]);
 
   // Dynamically calculate real-time active case count for an inspector (100% strictly real data)
   const getInspectorActiveCasesCount = (insp: SupabaseFieldInspectorRow) => {
@@ -335,14 +337,14 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
     return activeIssueIds.size;
   };
 
-  // Dynamically obtain Action Workers / Remediation Crews for this district
+  // Dynamically obtain Action Workers / Remediation Crews for this district (100% live Supabase synced)
   const districtActionWorkers = useMemo(() => {
-    const list = COMPLETE_AP_ACTION_WORKERS.filter((w) =>
+    const list = liveWorkers.filter((w) =>
       isDistrictMatch(w.district, district)
     );
     if (list.length > 0) return list;
-    return COMPLETE_AP_ACTION_WORKERS.slice(0, 5);
-  }, [district]);
+    return liveWorkers.slice(0, 5);
+  }, [district, liveWorkers]);
 
   // Assign Modal Form Inputs
   const [priorityOverride, setPriorityOverride] = useState<string>('Critical (Priority 1) - Mandated 48h SLA');
@@ -354,13 +356,15 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
   // Auto-initialize selections whenever assigningTask changes
   useEffect(() => {
     if (assigningTask) {
-      const defaultInsp = 
-        districtInspectors.find((i) => i.inspector_id === 'insp-vzm-01' || i.full_name?.includes('Rama Krishna')) ||
+      const defaultInsp =
+        (assigningTask.verificationInspectorId &&
+          districtInspectors.find((i) => i.inspector_id.toLowerCase() === assigningTask.verificationInspectorId!.toLowerCase())) ||
         districtInspectors[0];
       setSelectedInspectorId(defaultInsp ? defaultInsp.inspector_id : '');
 
-      const defaultWorker = 
-        districtActionWorkers.find((w) => w.worker_id === 'wrk-vzm-01' || w.name_or_crew?.includes('Ramana')) ||
+      const defaultWorker =
+        (assigningTask.assignedWorkerId &&
+          districtActionWorkers.find((w) => w.worker_id.toLowerCase() === assigningTask.assignedWorkerId!.toLowerCase())) ||
         districtActionWorkers[0];
       setSelectedWorkerId(defaultWorker ? defaultWorker.worker_id : '');
 
@@ -529,7 +533,7 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
           assignedInspectorId: inspectorId,
           assignedInspectorPhone: inspectorPhone,
           assignedInspectorEmail: inspectorEmail,
-          assignedInspectorAt: new Date().toISOString(),
+          assignedInspectorAt: existingComplaint.assignedInspectorAt || new Date().toISOString(),
           assignedEngineer: workerName,
           assignedEngineerId: chosenWorker?.worker_id,
           assignedEngineerPhone: workerPhone,
@@ -537,12 +541,14 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
           workExecution: existingComplaint.workExecution
             ? {
                 ...existingComplaint.workExecution,
+                workerId: chosenWorker?.worker_id,
                 engineerName: workerName,
                 engineerPhone: workerPhone,
                 status: 'PENDING_ACCEPTANCE',
               }
             : {
                 id: `EXEC-${targetComplaintId}`,
+                workerId: chosenWorker?.worker_id,
                 engineerName: workerName,
                 engineerPhone: workerPhone,
                 assignedAt: new Date().toISOString(),
@@ -579,6 +585,7 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
           assignedEngineerAt: new Date().toISOString(),
           workExecution: {
             id: `EXEC-${targetComplaintId}`,
+            workerId: chosenWorker?.worker_id,
             engineerName: workerName,
             engineerPhone: workerPhone,
             assignedAt: new Date().toISOString(),
@@ -590,9 +597,7 @@ export const NodalKanbanTasksView: React.FC<NodalKanbanTasksViewProps> = ({
 
     if (onUpdateComplaint) {
       onUpdateComplaint(updatedComplaint);
-    }
-
-    if (onAssignInspectorToComplaint) {
+    } else if (onAssignInspectorToComplaint) {
       onAssignInspectorToComplaint(
         targetComplaintId,
         inspectorName,

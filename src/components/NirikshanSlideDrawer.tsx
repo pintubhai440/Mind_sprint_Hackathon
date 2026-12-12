@@ -24,7 +24,6 @@ interface NirikshanSlideDrawerProps {
   govtSession?: GovtAuthSession | null;
   onGovtLogout?: () => void;
   onOpenLodgeModal?: () => void;
-  onOpenDirectoryModal?: () => void;
   selectedNodalDistrict: string;
   onSelectNodalDistrict: (district: string) => void;
   isLoggedIn?: boolean;

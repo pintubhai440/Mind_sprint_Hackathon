@@ -115,7 +115,7 @@ export const CryptographicAuditAndSecurity: React.FC<CryptographicAuditAndSecuri
   // Directive Form State
   const [directiveRecordId, setDirectiveRecordId] = useState<string>(complaints[0]?.id || 'SYS-AUDIT-001');
   const [directiveActionType, setDirectiveActionType] = useState<string>('Statutory Administrative Directive');
-  const [directiveActorName, setDirectiveActorName] = useState<string>('S. Ramanathan, State Administrator');
+  const [directiveActorName, setDirectiveActorName] = useState<string>('State Water Administrator');
   const [directiveFromState, setDirectiveFromState] = useState<string>('Active Surveillance');
   const [directiveToState, setDirectiveToState] = useState<string>('Escalated Statutory Notice');
   const [directiveNote, setDirectiveNote] = useState<string>('');
@@ -153,7 +153,7 @@ export const CryptographicAuditAndSecurity: React.FC<CryptographicAuditAndSecuri
             id: 'log-01',
             timestamp: '22 Oct 2026, 14:32:08',
             blockNumber: 'Block #884,912',
-            initiatedBy: { name: 'P. Kalyani, IAS', role: 'District Collector & Nodal', initials: 'PK', staffId: 'AP-WRA-VZM-01' },
+            initiatedBy: { name: 'Er. N. Subba Rao', role: 'District Nodal Officer', initials: 'NS', staffId: 'NO-VZM-01' },
             action: 'Status Transition',
             recordId: complaints[0]?.id || 'SYS-AUDIT-001',
             stateTransition: { from: 'SUBMITTED', to: 'INSPECTOR_ASSIGNED' },
@@ -162,7 +162,7 @@ export const CryptographicAuditAndSecurity: React.FC<CryptographicAuditAndSecuri
             id: 'log-02',
             timestamp: '22 Oct 2026, 13:19:44',
             blockNumber: 'Block #884,913',
-            initiatedBy: { name: 'S. Ramanathan', role: 'State Administrator', initials: 'SR', staffId: 'AP-ADM-HQ-01' },
+            initiatedBy: { name: 'State Water Administrator', role: 'State Administrator', initials: 'SA', staffId: 'AP-ADM-HQ-01' },
             action: 'SLA Rule Edit',
             recordId: 'RULE-SLA-09',
             stateTransition: { from: '72 Hours Max Window', to: '48 Hours Priority Escalation' },
@@ -171,7 +171,7 @@ export const CryptographicAuditAndSecurity: React.FC<CryptographicAuditAndSecuri
             id: 'log-03',
             timestamp: '22 Oct 2026, 11:05:12',
             blockNumber: 'Block #884,914',
-            initiatedBy: { name: 'K. Rama Krishna', role: 'Field Water Inspector', initials: 'KR', staffId: 'AP-INSP-701' },
+            initiatedBy: { name: 'Ravi Teja Naidu', role: 'Field Water Inspector', initials: 'RT', staffId: 'INS-001' },
             action: 'Field Inspection Logged',
             recordId: complaints[1]?.id || 'SYS-AUDIT-002',
             stateTransition: { from: 'En-Route', to: 'Physical Probe Completed (GPS Matched)' },
@@ -180,10 +180,10 @@ export const CryptographicAuditAndSecurity: React.FC<CryptographicAuditAndSecuri
             id: 'log-04',
             timestamp: '22 Oct 2026, 09:40:22',
             blockNumber: 'Block #884,915',
-            initiatedBy: { name: 'S. Ramanathan', role: 'State Administrator', initials: 'SR', staffId: 'AP-ADM-HQ-01' },
+            initiatedBy: { name: 'State Water Administrator', role: 'State Administrator', initials: 'SA', staffId: 'AP-ADM-HQ-01' },
             action: 'Force Reassigned',
             recordId: complaints[2]?.id || 'SYS-AUDIT-003',
-            stateTransition: { from: 'Officer: R. Reddy', to: 'Officer: Er. T. Venkata Ramana' },
+            stateTransition: { from: 'Officer: Assigned Unit', to: 'Officer: Sri Sai Cleaning Crew' },
           },
           {
             id: 'log-05',
@@ -1070,7 +1070,7 @@ ${blocks[blocks.length - 1]?.signature || 'SIG-APWR-VERIFIED-OFFICIAL'}
 
             <div className="flex items-center justify-between pt-2">
               <span className="text-[11px] text-slate-400 font-mono">
-                Signing Authority: S. Ramanathan, State Administrator (AP-ADM-HQ-01)
+                Signing Authority: State Water Administrator (AP-ADM-HQ-01)
               </span>
 
               <button

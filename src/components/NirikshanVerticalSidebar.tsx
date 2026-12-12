@@ -23,7 +23,6 @@ interface NirikshanVerticalSidebarProps {
   authenticatedRoles: Record<UserRoleType, boolean>;
   onLogoutRole: (role: UserRoleType) => void;
   onOpenLodgeModal: () => void;
-  onOpenDirectoryModal: () => void;
   totalComplaintsCount: number;
   isOpen: boolean;
   onClose: () => void;
@@ -35,7 +34,6 @@ export const NirikshanVerticalSidebar: React.FC<NirikshanVerticalSidebarProps> =
   authenticatedRoles,
   onLogoutRole,
   onOpenLodgeModal,
-  onOpenDirectoryModal,
   totalComplaintsCount,
   isOpen,
   onClose,
@@ -298,22 +296,6 @@ export const NirikshanVerticalSidebar: React.FC<NirikshanVerticalSidebarProps> =
 
         {/* Bottom User Actions & Directory */}
         <div className="p-3 border-t border-slate-200 bg-slate-50 space-y-2">
-          {/* Officer Directory button */}
-          <button
-            onClick={() => {
-              onOpenDirectoryModal();
-              onClose();
-            }}
-            className="w-full py-2 px-3 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 rounded-xl text-xs font-bold flex items-center justify-between transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-2">
-              <Phone className="w-3.5 h-3.5 text-[#0047ab]" />
-              <span>Officer Directory & Contacts</span>
-            </div>
-            <span className="text-[10px] font-mono bg-blue-50 text-[#0047ab] px-1.5 py-0.5 rounded font-bold">
-              VERIFIED
-            </span>
-          </button>
 
           {/* If currentRole is an authenticated role, provide Exit/Logout button */}
           {currentRole !== 'user' && (

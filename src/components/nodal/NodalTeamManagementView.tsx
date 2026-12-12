@@ -937,7 +937,7 @@ export const NodalTeamManagementView: React.FC<NodalTeamManagementViewProps> = (
                   <input
                     type="text"
                     required
-                    placeholder={newRole === 'Field Inspector' ? 'e.g. Sri K. Suresh' : 'e.g. Rapid Desilting Crew'}
+                    placeholder={newRole === 'Field Inspector' ? 'e.g. Ravi Teja Naidu' : 'e.g. Rapid Desilting Crew'}
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                     className="w-full p-2 border border-slate-300 rounded-xl focus:ring-1 focus:ring-blue-500 outline-none font-medium text-slate-900"

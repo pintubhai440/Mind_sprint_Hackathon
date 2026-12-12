@@ -21,6 +21,7 @@ import { StatutoryDossierModal } from './StatutoryDossierModal';
 import { WorkflowActionModal } from './WorkflowActionModal';
 import { SupabaseVercelModal } from './SupabaseVercelModal';
 import { formatStepTimestamp } from '../utils/slaTimer';
+import { isDistrictMatch } from '../utils/inspectorFilter';
 import { generateWatershedPdfReport } from '../utils/generateWatershedPdf';
 import { RAW_MICRO_WATERSHEDS_DATA } from '../data/watershedData';
 import { HydrologicalSlaManager } from './HydrologicalSlaManager';
@@ -110,7 +111,6 @@ interface AdminDashboardProps {
   waterBodies: WaterBody[];
   complaints: CitizenComplaint[];
   officers: OfficerContact[];
-  onOpenDirectoryModal: () => void;
   onOpenLodgeModal?: () => void;
   onOpenDrawer?: () => void;
   onUpdateComplaint?: (updated: CitizenComplaint) => void;
@@ -1132,7 +1132,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   waterBodies,
   complaints,
   officers,
-  onOpenDirectoryModal,
   onOpenLodgeModal,
   onOpenDrawer,
   onUpdateComplaint,
@@ -1557,7 +1556,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       id: `log-${Date.now()}`,
       timestamp: `${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}, ${new Date().toLocaleTimeString()}`,
       blockNumber: `Block #${Math.floor(884900 + Math.random() * 100)}`,
-      initiatedBy: { name: 'S. Ramanathan', role: 'State Admin', initials: 'SR' },
+      initiatedBy: { name: 'State Water Administrator', role: 'State Admin', initials: 'SA' },
       action: 'SLA Reminder Dispatched',
       recordId: activeComplaint.id,
       stateTransition: { from: activeComplaint.status, to: `Directive: ${reminderDeadlineHours}h SLA` },
@@ -1593,7 +1592,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       id: `log-${Date.now()}`,
       timestamp: `${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}, ${new Date().toLocaleTimeString()}`,
       blockNumber: `Block #${Math.floor(884900 + Math.random() * 100)}`,
-      initiatedBy: { name: 'S. Ramanathan', role: 'State Admin', initials: 'SR' },
+      initiatedBy: { name: 'State Water Administrator', role: 'State Admin', initials: 'SA' },
       action: 'Nodal Reassigned',
       recordId: complaint.id,
       stateTransition: { from: (complaint.assignedNodalOfficer || '').slice(0, 18), to: newOfficer.slice(0, 18) },
@@ -3590,7 +3589,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               ) : (
                 filteredComplaints.map((c) => {
                   const hasInspection = Boolean(c.inspectionReport);
-                  const hasWork = Boolean(c.workExecution || c.status === 'WORKER_IN_PROGRESS');
+                  const hasWork = Boolean(
+                    (c.workExecution && c.workExecution.status !== 'PENDING_ACCEPTANCE' && c.workExecution.status !== 'BLOCKED') ||
+                    c.status === 'WORKER_IN_PROGRESS' ||
+                    c.status === 'VERIFICATION_PENDING' ||
+                    c.status === 'RESOLVED'
+                  );
                   const isResolved = c.status === 'RESOLVED';
 
                   return (
@@ -3789,6 +3793,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   <span className="font-mono font-bold text-slate-800 text-[11px]">
                                     {c.workExecution?.assignedAt || c.assignedEngineerAt
                                       ? formatStepTimestamp(c.workExecution?.assignedAt || c.assignedEngineerAt).formatted
+                                      : hasInspection || c.status === 'INSPECTION_COMPLETED'
+                                      ? 'Awaiting Work Order'
                                       : 'Pending Inspection Report'}
                                   </span>
                                 </div>
@@ -3805,14 +3811,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               <div className="bg-slate-50 p-2 rounded-xl border border-slate-200/80 space-y-1 text-[11px]">
                                 <div className="flex items-center justify-between">
                                   <span className="text-slate-500">{uiText.cardInspectorLabel}</span>
-                                  <span className="font-semibold text-slate-900 truncate max-w-[130px]">
-                                    {c.assignedInspector || c.inspectionReport?.inspectorName || 'Assigned'}
+                                  <span className={`font-semibold truncate max-w-[130px] ${(c.assignedInspector || c.inspectionReport?.inspectorName) ? 'text-slate-900' : 'text-slate-400 italic'}`}>
+                                    {c.assignedInspector || c.inspectionReport?.inspectorName || 'Pending Assignment'}
                                   </span>
                                 </div>
                                 <div className="flex items-center justify-between">
                                   <span className="text-slate-500">{uiText.cardEngineerLabel}</span>
-                                  <span className="font-semibold text-slate-900 truncate max-w-[130px]">
-                                    {c.assignedEngineer || c.workExecution?.engineerName || 'Assigned'}
+                                  <span className={`font-semibold truncate max-w-[130px] ${(c.assignedEngineer || c.workExecution?.engineerName) ? 'text-slate-900' : 'text-slate-400 italic'}`}>
+                                    {c.assignedEngineer || c.workExecution?.engineerName || 'Pending Allocation'}
                                   </span>
                                 </div>
                               </div>
@@ -3899,7 +3905,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   <span className="font-mono font-bold text-slate-800 text-[11px]">
                                     {c.inspectionReport?.postWorkVerification?.verifiedAt
                                       ? formatStepTimestamp(c.inspectionReport.postWorkVerification.verifiedAt).formatted
-                                      : isResolved ? 'Case Closed & Certified' : 'Pending Work Done Proof'}
+                                      : isResolved
+                                      ? 'Case Closed & Certified'
+                                      : c.status === 'VERIFICATION_PENDING'
+                                      ? 'Awaiting Inspector Sign-Off'
+                                      : (c.assignedEngineer || c.workExecution?.engineerName)
+                                      ? 'Pending Work Done Proof'
+                                      : 'Awaiting Work Order'}
                                   </span>
                                 </div>
                               </div>
@@ -4038,12 +4050,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               <div className="flex items-center justify-between pt-1 border-t border-amber-200/60">
                                 <span className="text-slate-600 flex items-center gap-1 font-semibold text-[10px] uppercase tracking-wider">
                                   <Clock className="w-3 h-3 text-amber-700" />
-                                  <span>Cleanup Started:</span>
+                                  <span>Work Accepted At:</span>
                                 </span>
                                 <span className="font-mono font-bold text-slate-800 text-[11px]">
-                                  {c.workExecution?.startedAt
-                                    ? formatStepTimestamp(c.workExecution.startedAt).formatted
-                                    : (c.workExecution?.assignedAt || hasWork) ? 'Machinery Dispatched' : 'Pending'}
+                                  {c.workExecution?.acceptedAt || c.workExecution?.startedAt
+                                    ? formatStepTimestamp(c.workExecution.acceptedAt || c.workExecution.startedAt).formatted
+                                    : (c.assignedEngineer || c.workExecution?.engineerName) ? 'Awaiting Accept' : 'Pending'}
                                 </span>
                               </div>
 
@@ -4116,31 +4128,58 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               </div>
                             ) : (
                               <div className="mt-2 p-2.5 bg-slate-50 rounded-xl text-xs text-slate-500 space-y-1 border border-slate-200/80">
-                                <span className="font-bold text-slate-700 block">Awaiting Ground Verification</span>
+                                <span className="font-bold text-slate-700 block">
+                                  {hasInspection || c.status === 'INSPECTION_COMPLETED'
+                                    ? 'Inspection Verified • Ready for Dispatch'
+                                    : 'Awaiting Ground Verification'}
+                                </span>
                                 <p className="text-[11px] text-slate-500 leading-relaxed">
-                                  Remediation crew will be dispatched once site inspection report is signed off by Nodal Officer.
+                                  {hasInspection || c.status === 'INSPECTION_COMPLETED'
+                                    ? 'Field inspection complete. Awaiting Nodal Officer to issue Work Order to an Action Worker.'
+                                    : 'Remediation crew will be dispatched once site inspection report is signed off by Nodal Officer.'}
                                 </p>
                               </div>
                             )}
                           </div>
 
-                          {/* Cleaned Work Evidence Photo preview if available */}
-                          {c.workExecution?.afterPhotoUrl && (
-                            <div
-                              onClick={() => setPhotoPreviewModal({
-                                url: c.workExecution!.afterPhotoUrl!,
-                                title: `Remediation Work Proof: ${c.assignedEngineer || 'Execution Team'}`,
-                                subtitle: `Grievance: ${c.id} • ${c.locationLandmark}`
-                              })}
-                              className="mt-1 rounded-xl overflow-hidden border border-emerald-300 relative h-28 bg-slate-900 group cursor-pointer shadow-xs"
-                            >
-                              <img src={c.workExecution.afterPhotoUrl} alt="Remediation" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
-                              <div className="absolute inset-0 bg-slate-950/30 group-hover:bg-slate-950/10 transition-colors flex items-center justify-center">
-                                <span className="bg-emerald-900/80 text-white text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 shadow">
-                                  <CheckCircle2 className="w-3 h-3 text-emerald-300" />
-                                  <span>Cleaned Proof</span>
-                                </span>
-                              </div>
+                          {/* Before & After Work Evidence Photos preview if available */}
+                          {(c.workExecution?.afterPhotoUrl || (hasWork && c.workExecution?.beforePhotoUrl)) && (
+                            <div className={`mt-1 grid ${c.workExecution?.beforePhotoUrl && c.workExecution?.afterPhotoUrl ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
+                              {c.workExecution?.beforePhotoUrl && (
+                                <div
+                                  onClick={() => setPhotoPreviewModal({
+                                    url: c.workExecution!.beforePhotoUrl!,
+                                    title: `Before Work Proof: ${c.assignedEngineer || 'Execution Team'}`,
+                                    subtitle: `Grievance: ${c.id} • ${c.locationLandmark}`
+                                  })}
+                                  className="rounded-xl overflow-hidden border border-amber-300 relative h-24 bg-slate-900 group cursor-pointer shadow-xs"
+                                >
+                                  <img src={c.workExecution.beforePhotoUrl} alt="Before Work" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                                  <div className="absolute inset-0 bg-slate-950/25 group-hover:bg-slate-950/10 transition-colors flex items-end p-1.5">
+                                    <span className="bg-amber-900/85 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow">
+                                      Before Proof
+                                    </span>
+                                  </div>
+                                </div>
+                              )}
+                              {c.workExecution?.afterPhotoUrl && (
+                                <div
+                                  onClick={() => setPhotoPreviewModal({
+                                    url: c.workExecution!.afterPhotoUrl!,
+                                    title: `After Work Proof: ${c.assignedEngineer || 'Execution Team'}`,
+                                    subtitle: `Grievance: ${c.id} • ${c.locationLandmark}`
+                                  })}
+                                  className="rounded-xl overflow-hidden border border-emerald-300 relative h-24 bg-slate-900 group cursor-pointer shadow-xs"
+                                >
+                                  <img src={c.workExecution.afterPhotoUrl} alt="After Work" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                                  <div className="absolute inset-0 bg-slate-950/25 group-hover:bg-slate-950/10 transition-colors flex items-end p-1.5">
+                                    <span className="bg-emerald-900/85 text-white text-[9px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 shadow">
+                                      <CheckCircle2 className="w-2.5 h-2.5 text-emerald-300" />
+                                      <span>After Proof</span>
+                                    </span>
+                                  </div>
+                                </div>
+                              )}
                             </div>
                           )}
 
@@ -4273,7 +4312,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           auditLogs={auditLogs}
           onAddAuditLog={(log) => setAuditLogs(prev => [log, ...prev])}
           language={language}
-          onOpenDirectoryModal={onOpenDirectoryModal}
         />
       )}
 
@@ -4634,7 +4672,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 (s.specializationOrMachinery && s.specializationOrMachinery.toLowerCase().includes(q)) ||
                 (s.agencyOrUnit && s.agencyOrUnit.toLowerCase().includes(q));
               const matchRole = staffRoleFilter === 'all' || s.role === staffRoleFilter;
-              const matchDist = staffDistrictFilter === 'all' || s.district === staffDistrictFilter;
+              const matchDist = staffDistrictFilter === 'all' || isDistrictMatch(s.district, staffDistrictFilter);
               const matchStatus = staffStatusFilter === 'all' || s.status === staffStatusFilter;
               return matchSearch && matchRole && matchDist && matchStatus;
             });
@@ -6013,8 +6051,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   required
                   placeholder={
                     language === 'hi'
-                      ? 'उदा. श्री के. राम कृष्ण / इंजी. टी. वेंकट रमण'
-                      : 'e.g. Sri K. Rama Krishna / Er. T. Venkata Ramana'
+                      ? 'उदा. रवि तेजा नायडू / श्री साई क्लीनिंग क्रू'
+                      : 'e.g. Ravi Teja Naidu / Sri Sai Cleaning Crew'
                   }
                   value={newUserName}
                   onChange={(e) => setNewUserName(e.target.value)}

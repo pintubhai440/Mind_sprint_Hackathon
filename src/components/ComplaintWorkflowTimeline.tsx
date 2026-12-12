@@ -29,7 +29,7 @@ const TIMELINE_TEXT = {
       s1BarTitle: '1. Citizen Lodged',
       s2BarTitle: '2. Inspector Assigned',
       s3BarTitle: '3. Field Inspected',
-      s4BarTitle: '4. Worker Dispatched',
+      s4BarTitle: '4. Worker Accepted',
       s5BarTitle: '5. Work Done Proof',
       s6BarTitle: '6. Re-Verified & Closed',
     }
@@ -46,7 +46,7 @@ const TIMELINE_TEXT = {
       s1BarTitle: '1. नागरिक द्वारा दर्ज',
       s2BarTitle: '2. इंस्पेक्टर नियुक्त',
       s3BarTitle: '3. फील्ड जांच पूर्ण',
-      s4BarTitle: '4. वर्कर/मशीन तैनात',
+      s4BarTitle: '4. वर्कर ने स्वीकारा',
       s5BarTitle: '5. काम पूरा सबूत',
       s6BarTitle: '6. सत्यापित व बंद',
     }
@@ -63,7 +63,7 @@ const TIMELINE_TEXT = {
       s1BarTitle: '1. పౌరుడు నమోదు',
       s2BarTitle: '2. ఇన్‌స్పెక్టర్ నియామకం',
       s3BarTitle: '3. ఫీల్డ్ తనిఖీ పూర్తయింది',
-      s4BarTitle: '4. వర్కర్ కేటాయింపు',
+      s4BarTitle: '4. వర్కర్ అంగీకారం',
       s5BarTitle: '5. పని పూర్తి సాక్ష్యం',
       s6BarTitle: '6. ధృవీకరించి ముగింపు',
     }
@@ -94,29 +94,31 @@ export const ComplaintWorkflowTimeline: React.FC<ComplaintWorkflowTimelineProps>
      complaint.status === 'RESOLVED')
   );
 
-  const hasWorkerAssigned = Boolean(
-    (complaint.assignedEngineer || complaint.workExecution) && 
-    (complaint.status === 'ACTION_ASSIGNED' || 
-     complaint.status === 'WORKER_IN_PROGRESS' || 
-     complaint.status === 'VERIFICATION_PENDING' || 
-     complaint.status === 'RESOLVED')
+  const hasWorkerAccepted = Boolean(
+    complaint.status === 'WORKER_IN_PROGRESS' ||
+    complaint.status === 'VERIFICATION_PENDING' ||
+    complaint.status === 'RESOLVED' ||
+    complaint.workExecution?.status === 'ACCEPTED' ||
+    complaint.workExecution?.status === 'COMPLETED'
   );
 
   const hasWorkerProofUploaded = Boolean(
-    complaint.workExecution?.afterPhotoUrl || 
-    complaint.status === 'VERIFICATION_PENDING' || 
-    complaint.status === 'RESOLVED'
+    complaint.status === 'VERIFICATION_PENDING' ||
+    complaint.status === 'RESOLVED' ||
+    (complaint.workExecution?.status === 'COMPLETED' && Boolean(complaint.workExecution?.afterPhotoUrl))
   );
 
   const isFullyResolved = complaint.status === 'RESOLVED';
 
-  // Compute current active milestone index (1 to 6)
+  // Compute latest completed milestone index (1 to 6) and next active step awaiting action
   let currentStep = 1;
   if (isFullyResolved) currentStep = 6;
   else if (hasWorkerProofUploaded) currentStep = 5;
-  else if (hasWorkerAssigned) currentStep = 4;
+  else if (hasWorkerAccepted) currentStep = 4;
   else if (hasInspectionDone) currentStep = 3;
   else if (hasInspectorAssigned) currentStep = 2;
+
+  const nextActiveStep = isFullyResolved ? -1 : Math.min(6, currentStep + 1);
 
   // Exact Timestamps & Relative Delays across the full 6-step statutory chain
   const s1Stamp = formatStepTimestamp(complaint.submittedAt);
@@ -131,13 +133,15 @@ export const ComplaintWorkflowTimeline: React.FC<ComplaintWorkflowTimelineProps>
     'from dispatch'
   );
   const s4Stamp = formatStepTimestamp(
-    complaint.workExecution?.assignedAt || complaint.assignedEngineerAt || (hasWorkerAssigned ? complaint.inspectionReport?.inspectedAt : undefined),
-    complaint.inspectionReport?.inspectedAt || complaint.assignedInspectorAt || complaint.submittedAt,
-    'from verification'
+    complaint.workExecution?.acceptedAt ||
+      complaint.workExecution?.startedAt ||
+      (hasWorkerAccepted ? (complaint.workExecution?.assignedAt || complaint.assignedEngineerAt || complaint.inspectionReport?.inspectedAt) : undefined),
+    complaint.workExecution?.assignedAt || complaint.assignedEngineerAt || complaint.inspectionReport?.inspectedAt || complaint.submittedAt,
+    'to accept'
   );
   const s5Stamp = formatStepTimestamp(
     complaint.workExecution?.completedAt || (hasWorkerProofUploaded ? complaint.submittedAt : undefined),
-    complaint.workExecution?.assignedAt || complaint.assignedEngineerAt || complaint.inspectionReport?.inspectedAt,
+    complaint.workExecution?.acceptedAt || complaint.workExecution?.startedAt || complaint.workExecution?.assignedAt || complaint.assignedEngineerAt || complaint.inspectionReport?.inspectedAt,
     'work duration'
   );
   const s6Stamp = formatStepTimestamp(
@@ -152,7 +156,7 @@ export const ComplaintWorkflowTimeline: React.FC<ComplaintWorkflowTimelineProps>
       timeOnly: s1Stamp.timeOnly,
       diff: undefined,
       isCompleted: true,
-      isActive: currentStep === 1,
+      isActive: nextActiveStep === 1,
       barTitle: txt.steps.s1BarTitle,
     },
     {
@@ -160,7 +164,7 @@ export const ComplaintWorkflowTimeline: React.FC<ComplaintWorkflowTimelineProps>
       timeOnly: hasInspectorAssigned ? s2Stamp.timeOnly : '--:--',
       diff: hasInspectorAssigned ? s2Stamp.diffFromBaseline : undefined,
       isCompleted: hasInspectorAssigned,
-      isActive: currentStep === 2,
+      isActive: nextActiveStep === 2,
       barTitle: txt.steps.s2BarTitle,
     },
     {
@@ -168,15 +172,15 @@ export const ComplaintWorkflowTimeline: React.FC<ComplaintWorkflowTimelineProps>
       timeOnly: hasInspectionDone ? s3Stamp.timeOnly : '--:--',
       diff: hasInspectionDone ? s3Stamp.diffFromBaseline : undefined,
       isCompleted: hasInspectionDone,
-      isActive: currentStep === 3,
+      isActive: nextActiveStep === 3,
       barTitle: txt.steps.s3BarTitle,
     },
     {
       stepNumber: 4,
-      timeOnly: hasWorkerAssigned ? s4Stamp.timeOnly : '--:--',
-      diff: hasWorkerAssigned ? s4Stamp.diffFromBaseline : undefined,
-      isCompleted: hasWorkerAssigned,
-      isActive: currentStep === 4,
+      timeOnly: hasWorkerAccepted ? s4Stamp.timeOnly : (complaint.status === 'ACTION_ASSIGNED' ? 'Dispatched' : '--:--'),
+      diff: hasWorkerAccepted ? s4Stamp.diffFromBaseline : undefined,
+      isCompleted: hasWorkerAccepted,
+      isActive: nextActiveStep === 4,
       barTitle: txt.steps.s4BarTitle,
     },
     {
@@ -184,7 +188,7 @@ export const ComplaintWorkflowTimeline: React.FC<ComplaintWorkflowTimelineProps>
       timeOnly: hasWorkerProofUploaded ? s5Stamp.timeOnly : txt.pending,
       diff: hasWorkerProofUploaded ? s5Stamp.diffFromBaseline : undefined,
       isCompleted: hasWorkerProofUploaded,
-      isActive: currentStep === 5,
+      isActive: nextActiveStep === 5,
       barTitle: txt.steps.s5BarTitle,
     },
     {
@@ -192,7 +196,7 @@ export const ComplaintWorkflowTimeline: React.FC<ComplaintWorkflowTimelineProps>
       timeOnly: isFullyResolved ? s6Stamp.timeOnly : txt.pending,
       diff: isFullyResolved ? s6Stamp.diffFromBaseline : undefined,
       isCompleted: isFullyResolved,
-      isActive: currentStep === 6,
+      isActive: nextActiveStep === 6,
       barTitle: txt.steps.s6BarTitle,
     }
   ];
@@ -238,25 +242,25 @@ export const ComplaintWorkflowTimeline: React.FC<ComplaintWorkflowTimelineProps>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
           {steps.map((st) => {
             const isDone = st.isCompleted;
-            const isCurrent = st.isActive;
+            const isCurrent = !isDone && st.isActive;
 
             return (
               <div
                 key={st.stepNumber}
                 className={`p-2.5 rounded-xl border transition-all relative ${
-                  isCurrent 
+                  isDone
+                    ? 'bg-emerald-50/60 border-emerald-300'
+                    : isCurrent
                     ? 'bg-sky-50/80 border-[#0077B6] ring-2 ring-sky-200 shadow-xs'
-                    : isDone
-                    ? 'bg-emerald-50/50 border-emerald-200'
                     : 'bg-slate-50/60 border-slate-200/80 text-slate-400 opacity-70'
                 }`}
               >
                 <div className="flex items-center justify-between mb-1.5">
                   <span className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${
-                    isCurrent
-                      ? 'bg-[#0077B6] text-white'
-                      : isDone
+                    isDone
                       ? 'bg-emerald-600 text-white'
+                      : isCurrent
+                      ? 'bg-[#0077B6] text-white'
                       : 'bg-slate-200 text-slate-600'
                   }`}>
                     {st.stepNumber}
@@ -276,7 +280,13 @@ export const ComplaintWorkflowTimeline: React.FC<ComplaintWorkflowTimelineProps>
                 </div>
 
                 <div className="flex items-center justify-between text-[10px] font-mono mt-1 gap-1">
-                  <span className="text-slate-600 truncate">{st.isCompleted ? st.timeOnly : txt.pending}</span>
+                  <span className="text-slate-600 truncate">
+                    {st.isCompleted
+                      ? st.timeOnly
+                      : st.stepNumber === 4 && complaint.status === 'ACTION_ASSIGNED'
+                      ? 'Awaiting Accept'
+                      : txt.pending}
+                  </span>
                   {st.diff && (
                     <span className="text-[9px] font-black font-mono px-1 py-0.2 rounded bg-sky-100 text-[#0077B6] shrink-0" title={st.diff}>
                       {st.diff.split(' ')[0]}

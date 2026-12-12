@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { isDistrictMatch } from '../utils/inspectorFilter';
 import { CitizenComplaint, OfficerContact } from '../types/nirikshan';
 import { ANDHRA_PRADESH_26_DISTRICTS, DistrictTelemetry } from '../data/andhraDistrictsData';
 import { DepartmentalPersonnel } from '../data/stateAdminData';
@@ -64,7 +65,7 @@ export const DistrictGrievanceProgressConsole: React.FC<DistrictGrievanceProgres
   // Filter complaints based on criteria
   const filteredComplaints = useMemo(() => {
     return complaints.filter((c) => {
-      const matchesDistrict = districtFilter === 'all' || c.district.toLowerCase() === districtFilter.toLowerCase();
+      const matchesDistrict = districtFilter === 'all' || isDistrictMatch(c.district, districtFilter);
       const matchesStatus = statusFilter === 'all' || c.status === statusFilter;
       const matchesSearch = 
         !searchQuery ||
@@ -81,14 +82,14 @@ export const DistrictGrievanceProgressConsole: React.FC<DistrictGrievanceProgres
   // Aggregate stats per district across all 26 AP districts
   const districtProgressSummary = useMemo(() => {
     return ANDHRA_PRADESH_26_DISTRICTS.map((dist) => {
-      const distComplaints = complaints.filter(c => c.district.toLowerCase() === dist.name.toLowerCase());
+      const distComplaints = complaints.filter(c => isDistrictMatch(c.district, dist.name));
       const total = distComplaints.length;
       const resolved = distComplaints.filter(c => c.status === 'RESOLVED').length;
       const open = distComplaints.filter(c => c.status !== 'RESOLVED' && c.status !== 'REJECTED').length;
       const overdue = Math.max(0, Math.round(open * 0.25));
 
       // Primary Nodal Officer for this district
-      const assignedOfficer = staffList.find(s => s.district.toLowerCase() === dist.name.toLowerCase() && s.role === 'Nodal Officer')
+      const assignedOfficer = staffList.find(s => isDistrictMatch(s.district, dist.name) && s.role === 'Nodal Officer')
         || staffList.find(s => s.role === 'Nodal Officer');
 
       return {
@@ -557,16 +558,6 @@ export const DistrictGrievanceProgressConsole: React.FC<DistrictGrievanceProgres
                       {no.name} - {no.district} ({no.staffId})
                     </option>
                   ))}
-                  {/* Default fallback officers for Vizianagaram, Parvathipuram, Visakhapatnam */}
-                  <option value="Er. N. Subba Rao (Nodal Officer & SE Irrigation Vizianagaram), Vizianagaram">
-                    Er. N. Subba Rao (Vizianagaram Circle)
-                  </option>
-                  <option value="Smt. P. Hemalatha (Nodal Officer Parvathipuram Manyam), Parvathipuram Manyam">
-                    Smt. P. Hemalatha (Parvathipuram Manyam)
-                  </option>
-                  <option value="Er. K. Venkata Ramana (Nodal Officer Visakhapatnam), Visakhapatnam">
-                    Er. K. Venkata Ramana (Visakhapatnam Metropolitan)
-                  </option>
                 </select>
               </div>
 

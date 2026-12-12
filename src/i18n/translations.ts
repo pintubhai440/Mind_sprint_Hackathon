@@ -49,8 +49,6 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
 
     // Quick Actions
     lodgeComplaint: 'Lodge Complaint',
-    officersDirectory: 'Officers Directory',
-    verifiedOfficerContacts: 'Verified Officer Contacts',
 
     // Home Page Hero
     ecosystemTag: 'NATIONAL WATER INTEGRITY & SURVEILLANCE ECOSYSTEM',
@@ -230,8 +228,6 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
 
     // Quick Actions
     lodgeComplaint: 'शिकायत दर्ज करें',
-    officersDirectory: 'अधिकारी डायरेक्टरी',
-    verifiedOfficerContacts: 'सत्यापित अधिकारी संपर्क',
 
     // Home Page Hero
     ecosystemTag: 'राष्ट्रीय जल अखंडता एवं निगरानी पारिस्थितिकी तंत्र',
@@ -411,8 +407,6 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
 
     // Quick Actions
     lodgeComplaint: 'ఫిర్యాదు నమోదు చేయండి',
-    officersDirectory: 'అధికారుల డైరెక్టరీ',
-    verifiedOfficerContacts: 'ధృవీకరించబడిన అధికారుల వివరాలు',
 
     // Home Page Hero
     ecosystemTag: 'జాతీయ జల సమగ్రత & నిఘా పర్యావరణ వ్యవస్థ',

@@ -1194,18 +1194,6 @@ export const INITIAL_WATER_BODIES: WaterBody[] = [
 ];
 
 export const INITIAL_OFFICER_CONTACTS: OfficerContact[] = [
-  {
-    id: 'off-01',
-    name: 'Sri K. Venkata Ramana, IAS',
-    designation: 'District Collector & State Project Director',
-    role: 'District Collectorate',
-    district: 'State Level (AP)',
-    phone: '+91 8922 276001',
-    email: 'collector-vzm@ap.gov.in',
-    officeAddress: 'Collectorate Complex, Andhra Pradesh - 535003',
-    avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
-    status: 'On Duty',
-  },
   // --- 26 NODAL OFFICERS (1 PER DISTRICT) ---
   ...ANDHRA_PRADESH_26_DISTRICTS.map((dist, idx) => ({
     id: `off-nodal-${idx + 1}`,
@@ -1219,7 +1207,7 @@ export const INITIAL_OFFICER_CONTACTS: OfficerContact[] = [
     avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80',
     status: 'On Duty' as const,
   })),
-  // --- 66 FIELD INSPECTORS ACROSS ALL 26 DISTRICTS ---
+  // --- 60 FIELD INSPECTORS ACROSS ALL 26 DISTRICTS ---
   ...COMPLETE_AP_FIELD_INSPECTORS.map((insp, idx) => ({
     id: `off-insp-${insp.inspector_id || idx + 1}`,
     name: insp.full_name,
@@ -1230,11 +1218,11 @@ export const INITIAL_OFFICER_CONTACTS: OfficerContact[] = [
     email: insp.email,
     officeAddress: `Ground Water Quality Surveillance Laboratory, ${insp.district}`,
     avatarUrl: 'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?auto=format&fit=crop&w=200&q=80',
-    status: (insp.status === 'Standby' ? 'Inspection Dispatch' : 'Active on Field') as OfficerContact['status'],
+    status: (insp.status === 'On leave' ? 'Inspection Dispatch' : 'Active on Field') as OfficerContact['status'],
   })),
-  // --- 133 ACTION WORKERS & REMEDIATION TEAMS ACROSS ALL 26 DISTRICTS ---
+  // --- 132 ACTION WORKERS & REMEDIATION TEAMS ACROSS ALL 26 DISTRICTS ---
   ...COMPLETE_AP_ACTION_WORKERS.map((wrk, idx) => {
-    const workerName = wrk.name_or_crew_type || wrk.contact_person || 'AP Remediation Team';
+    const workerName = wrk.name_or_crew || wrk.name_or_crew_type || wrk.contact_person || 'AP Remediation Team';
     const emailPrefix = workerName.toLowerCase().replace(/[^a-z0-9]/g, '.').slice(0, 15);
     return {
       id: `off-wrk-${wrk.worker_id || idx + 1}`,

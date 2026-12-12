@@ -124,8 +124,8 @@ export async function setSupabaseCredentials(
 
     const [compRes, inspRes, workRes] = await Promise.allSettled([
       testClient.from('citizen_complaints').select('id', { count: 'exact', head: true }),
-      testClient.from('field_inspectors').select('id', { count: 'exact', head: true }),
-      testClient.from('action_workers').select('id', { count: 'exact', head: true }),
+      testClient.from('field_inspectors').select('inspector_id', { count: 'exact', head: true }),
+      testClient.from('action_workers').select('worker_id', { count: 'exact', head: true }),
     ]);
 
     if (compRes.status === 'fulfilled' && compRes.value.count !== null) {
@@ -202,8 +202,10 @@ export function mapRowToComplaint(row: any): CitizenComplaint {
     status: row.status || 'SUBMITTED',
     assignedNodalOfficer: row.assigned_nodal_officer || 'District Nodal Officer',
     assignedInspector: row.assigned_inspector || undefined,
+    assignedInspectorId: row.assigned_inspector_id || row.inspection_report?.inspectorId || undefined,
     assignedInspectorPhone: row.assigned_inspector_phone || undefined,
     assignedEngineer: row.assigned_engineer || undefined,
+    assignedEngineerId: row.assigned_engineer_id || row.work_execution?.workerId || row.work_execution?.engineerId || undefined,
     assignedEngineerPhone: row.assigned_engineer_phone || undefined,
     inspectionReport: row.inspection_report || undefined,
     workExecution: row.work_execution || undefined,
@@ -214,6 +216,19 @@ export function mapRowToComplaint(row: any): CitizenComplaint {
  * Maps a CitizenComplaint interface to Supabase database columns
  */
 export function mapComplaintToRow(c: CitizenComplaint) {
+  const inspectionReport = c.inspectionReport
+    ? {
+        ...c.inspectionReport,
+        inspectorId: c.inspectionReport.inspectorId || c.assignedInspectorId || undefined,
+      }
+    : null;
+  const workExecution = c.workExecution
+    ? {
+        ...c.workExecution,
+        workerId: c.workExecution.workerId || c.assignedEngineerId || undefined,
+      }
+    : null;
+
   return {
     id: c.id,
     citizen_name: c.citizenName,
@@ -236,8 +251,8 @@ export function mapComplaintToRow(c: CitizenComplaint) {
     assigned_inspector_phone: c.assignedInspectorPhone || null,
     assigned_engineer: c.assignedEngineer || null,
     assigned_engineer_phone: c.assignedEngineerPhone || null,
-    inspection_report: c.inspectionReport || null,
-    work_execution: c.workExecution || null,
+    inspection_report: inspectionReport,
+    work_execution: workExecution,
   };
 }
 
@@ -471,13 +486,70 @@ export async function fetchPersonnelFromSupabase(): Promise<DepartmentalPersonne
   }
 
   try {
-    // 2. Query user's real 'field_inspectors' table from Supabase
+    // 1b. Query live 'nodal_officers' table from Supabase (replaces baseline nodal officers when populated)
+    try {
+      const { data: nodalData, error: nodalErr } = await client
+        .from('nodal_officers')
+        .select('*');
+
+      if (!nodalErr && Array.isArray(nodalData) && nodalData.length > 0) {
+        for (const k of Array.from(mergedMap.keys())) {
+          if (k.startsWith('nodal officer-')) {
+            mergedMap.delete(k);
+          }
+        }
+        for (const row of nodalData) {
+          if (row?.full_name || row?.name) {
+            const name = String(row.full_name || row.name).trim();
+            const rawPhone = String(row.phone || '+91 94901 82000');
+            const cleanDigits = rawPhone.replace(/\D/g, '');
+            const maskedMobile = cleanDigits.length >= 4
+              ? `+91 ${cleanDigits.slice(0, 2)}••••••${cleanDigits.slice(-2)}`
+              : '+91 94••••••00';
+            const staffId = String(row.nodal_officer_id || row.id || 'NO-AP-01');
+            const statusRaw = String(row.status || 'Active').toLowerCase();
+            const status: 'Active' | 'On Duty' | 'Standby' | 'Inactive' =
+              statusRaw === 'inactive' ? 'Inactive' : 'Active';
+
+            const p: DepartmentalPersonnel = {
+              id: `sup-nodal-${staffId}`,
+              staffId,
+              name,
+              email: String(row.email || ''),
+              role: 'Nodal Officer',
+              district: String(row.district || 'Vizianagaram'),
+              jurisdictionSubBasin: String(row.jurisdiction_sub_basin || row.designation || `${row.district || 'AP'} Command`),
+              maskedMobile,
+              phone: rawPhone,
+              status,
+              lastActive: 'Active in Supabase',
+              specializationOrMachinery: String(row.designation || 'District Nodal Officer'),
+              agencyOrUnit: `AP Water Resources • ${row.headquarter || row.district || 'District'} Circle`,
+              rating: 4.9,
+              activeTasksCount: 0,
+              sourceTable: 'supabase',
+            };
+
+            mergedMap.set(`nodal officer-${name.toLowerCase()}`, p);
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('[Supabase] Note on nodal_officers table:', e);
+    }
+
+    // 2. Query user's real 'field_inspectors' table from Supabase (replaces baseline inspectors when populated)
     try {
       const { data: fieldData, error: fieldErr } = await client
         .from('field_inspectors')
         .select('*');
 
       if (!fieldErr && Array.isArray(fieldData) && fieldData.length > 0) {
+        for (const k of Array.from(mergedMap.keys())) {
+          if (k.startsWith('field inspector-')) {
+            mergedMap.delete(k);
+          }
+        }
         for (const row of fieldData) {
           if (row?.full_name || row?.name) {
             const name = String(row.full_name || row.name).trim();
@@ -502,7 +574,7 @@ export async function fetchPersonnelFromSupabase(): Promise<DepartmentalPersonne
               email: String(row.email || `${name.toLowerCase().replace(/[^a-z0-9]/g, '.')}@example.org`),
               role: 'Field Inspector',
               district,
-              jurisdictionSubBasin: mandal ? `${mandal} Mandal • Meter ${row.meter_id || 'TDS-AP'}` : `${district} Catchment`,
+              jurisdictionSubBasin: mandal ? `${mandal} Mandal • Meter ${row.meter_id || 'N/A'}` : `${district} Catchment`,
               maskedMobile,
               phone: rawPhone,
               status,
@@ -526,13 +598,18 @@ export async function fetchPersonnelFromSupabase(): Promise<DepartmentalPersonne
       console.warn('[Supabase] Note on field_inspectors table:', e);
     }
 
-    // 3. Query user's real 'action_workers' table from Supabase
+    // 3. Query user's real 'action_workers' table from Supabase (replaces baseline workers when populated)
     try {
       const { data: workerData, error: workerErr } = await client
         .from('action_workers')
         .select('*');
 
       if (!workerErr && Array.isArray(workerData) && workerData.length > 0) {
+        for (const k of Array.from(mergedMap.keys())) {
+          if (k.startsWith('action worker-')) {
+            mergedMap.delete(k);
+          }
+        }
         for (const row of workerData) {
           const crewName = String(row.name_or_crew || row.name_or_crew_type || row.contact_person || row.name || 'Remediation Crew').trim();
           const contactPerson = String(row.contact_person || crewName).trim();
@@ -596,7 +673,9 @@ export async function fetchPersonnelFromSupabase(): Promise<DepartmentalPersonne
           if (row?.name) {
             const mapped = mapRowToPersonnel(row);
             const key = `${mapped.role.toLowerCase()}-${mapped.name.toLowerCase().trim()}`;
-            mergedMap.set(key, mapped);
+            if (!mergedMap.has(key)) {
+              mergedMap.set(key, mapped);
+            }
           }
         }
       }
@@ -613,7 +692,9 @@ export async function fetchPersonnelFromSupabase(): Promise<DepartmentalPersonne
           if (row?.name) {
             const mapped = mapRowToPersonnel(row);
             const key = `${mapped.role.toLowerCase()}-${mapped.name.toLowerCase().trim()}`;
-            mergedMap.set(key, mapped);
+            if (!mergedMap.has(key)) {
+              mergedMap.set(key, mapped);
+            }
           }
         }
       }
@@ -628,7 +709,8 @@ export async function fetchPersonnelFromSupabase(): Promise<DepartmentalPersonne
       if (!compErr && Array.isArray(complaintsData) && complaintsData.length > 0) {
         for (const row of complaintsData) {
           if (row.assigned_nodal_officer) {
-            const key = `nodal officer-${row.assigned_nodal_officer.toLowerCase().trim()}`;
+            const cleanNodal = String(row.assigned_nodal_officer).split('(')[0].trim().toLowerCase();
+            const key = `nodal officer-${cleanNodal}`;
             if (mergedMap.has(key)) {
               mergedMap.get(key)!.activeTasksCount = (mergedMap.get(key)!.activeTasksCount || 0) + 1;
             }
@@ -873,6 +955,12 @@ export async function fetchDistrictTeamFromSupabase(districtName: string): Promi
       .select('*');
 
     if (!inspErr && Array.isArray(inspData) && inspData.length > 0) {
+      // Remove baseline Field Inspectors when live Supabase table has data
+      for (const [k, v] of teamMap.entries()) {
+        if (v.role === 'Field Inspector') {
+          teamMap.delete(k);
+        }
+      }
       for (const row of inspData) {
         if (row && (isDistrictMatch(row.district, districtName) || (!row.district && districtName.toLowerCase().includes('vizianagaram')))) {
           const rawPhone = String(row.phone || '+91 90000 10001');
@@ -929,6 +1017,12 @@ export async function fetchDistrictTeamFromSupabase(districtName: string): Promi
       .select('*');
 
     if (!wrkErr && Array.isArray(wrkData) && wrkData.length > 0) {
+      // Remove baseline Action Workers when live Supabase table has data
+      for (const [k, v] of teamMap.entries()) {
+        if (v.role === 'Action Worker') {
+          teamMap.delete(k);
+        }
+      }
       for (const row of wrkData) {
         if (row && (isDistrictMatch(row.district, districtName) || (!row.district && districtName.toLowerCase().includes('vizianagaram')))) {
           const rawPhone = String(row.phone || '+91 90000 20001');
@@ -1431,11 +1525,73 @@ export function mapRowToFieldInspector(row: any): SupabaseFieldInspectorRow {
     nodal_officer_id: String(row.nodal_officer_id || 'NO-VZM-01'),
     languages: String(row.languages || 'Telugu/English'),
     status: String(row.status || 'Active'),
-    meter_id: String(row.meter_id || 'TDS-AP-001'),
-    meter_last_calibrated: String(row.meter_last_calibrated || '2026-04-10'),
+    meter_id: row.meter_id ? String(row.meter_id) : null,
+    meter_last_calibrated: row.meter_last_calibrated ? String(row.meter_last_calibrated) : null,
     open_inspections: Number(row.open_inspections) || 0,
     overdue_inspections: Number(row.overdue_inspections) || 0,
     joined_on: String(row.joined_on || '2025-11-20'),
+  };
+}
+
+/**
+ * Direct live fetch from public.field_inspectors table in Supabase
+ */
+export async function fetchFieldInspectorsFromSupabase(): Promise<SupabaseFieldInspectorRow[] | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+
+  try {
+    const { data, error } = await client
+      .from('field_inspectors')
+      .select('*')
+      .order('inspector_id', { ascending: true });
+
+    if (error) {
+      console.warn('[Supabase] Failed to fetch field_inspectors:', error.message);
+      return null;
+    }
+
+    if (Array.isArray(data) && data.length > 0) {
+      const uniqueMap = new Map<string, SupabaseFieldInspectorRow>();
+      for (const row of data) {
+        if (row && (row.inspector_id || row.id)) {
+          const mapped = mapRowToFieldInspector(row);
+          const key = mapped.inspector_id.toLowerCase().trim();
+          if (!uniqueMap.has(key)) {
+            uniqueMap.set(key, mapped);
+          }
+        }
+      }
+      return Array.from(uniqueMap.values());
+    }
+    return [];
+  } catch (err) {
+    console.warn('[Supabase] Network exception fetching field_inspectors:', err);
+    return null;
+  }
+}
+
+export function subscribeToFieldInspectors(onChanged: () => void): () => void {
+  const client = getSupabaseClient();
+  if (!client) return () => {};
+
+  const channel = client
+    .channel('field-inspectors-realtime-sub')
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'field_inspectors',
+      },
+      () => {
+        onChanged();
+      }
+    )
+    .subscribe();
+
+  return () => {
+    client.removeChannel(channel);
   };
 }
 

@@ -28,8 +28,12 @@ import { CitizenComplaint, WaterBody, OfficerContact, GovtAuthSession } from '..
 import { ANDHRA_PRADESH_26_DISTRICTS, DistrictTelemetry } from '../data/andhraDistrictsData';
 import { AP_OFFICIAL_RESERVOIRS } from '../data/apReservoirsData';
 import { VIZIANAGARAM_ALL_MANDAL_WATER_BODIES } from '../data/vizianagaramMandalsWaterData';
-import { getDistrictTeamProfiles } from '../data/nodalOfficerData';
-import { COMPLETE_AP_FIELD_INSPECTORS, COMPLETE_AP_ACTION_WORKERS } from '../data/allDistrictsTeamData';
+import {
+  COMPLETE_AP_FIELD_INSPECTORS,
+  COMPLETE_AP_ACTION_WORKERS,
+  SupabaseFieldInspectorRow,
+  SupabaseActionWorkerRow,
+} from '../data/allDistrictsTeamData';
 import { isDistrictMatch } from '../utils/inspectorFilter';
 import { InteractiveAndhraMap } from './InteractiveAndhraMap';
 import { DistrictNodalSatelliteMap } from './nodal/DistrictNodalSatelliteMap';
@@ -88,7 +92,12 @@ import {
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import jsPDF from 'jspdf';
-import { saveComplaintToSupabase } from '../lib/supabase';
+import {
+  saveComplaintToSupabase,
+  fetchFieldInspectorsFromSupabase,
+  fetchActionWorkersFromSupabase,
+  subscribeToDistrictTeam,
+} from '../lib/supabase';
 import { JumpToDropdown } from './JumpToDropdown';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -441,7 +450,13 @@ interface NodalOfficerDashboardProps {
     inspectorId?: string,
     inspectorEmail?: string
   ) => void;
-  onAssignEngineer: (complaintId: string, engineerName: string, engineerPhone: string, deadline: string) => void;
+  onAssignEngineer: (
+    complaintId: string,
+    engineerName: string,
+    engineerPhone: string,
+    deadline: string,
+    engineerId?: string
+  ) => void;
   onUpdateComplaint?: (updated: CitizenComplaint) => void;
   onBackToHome?: () => void;
 }
@@ -513,6 +528,35 @@ export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
     );
   }, [currentDistrict]);
 
+  // Live Supabase roster state (replaces static arrays automatically when Supabase responds)
+  const [liveInspectors, setLiveInspectors] = useState<SupabaseFieldInspectorRow[]>(COMPLETE_AP_FIELD_INSPECTORS);
+  const [liveWorkers, setLiveWorkers] = useState<SupabaseActionWorkerRow[]>(COMPLETE_AP_ACTION_WORKERS);
+
+  useEffect(() => {
+    let active = true;
+    const syncTeamFromSupabase = async () => {
+      const [inspRows, workerRows] = await Promise.all([
+        fetchFieldInspectorsFromSupabase(),
+        fetchActionWorkersFromSupabase(),
+      ]);
+      if (!active) return;
+      if (inspRows && inspRows.length > 0) {
+        setLiveInspectors(inspRows);
+      }
+      if (workerRows && workerRows.length > 0) {
+        setLiveWorkers(workerRows);
+      }
+    };
+    syncTeamFromSupabase();
+    const unsub = subscribeToDistrictTeam(() => {
+      syncTeamFromSupabase();
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, []);
+
   // STRICT DATA ISOLATION: Complaints strictly belonging to this district
   const districtComplaints = useMemo(() => {
     return complaints.filter((c) =>
@@ -522,7 +566,7 @@ export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
 
   // STRICT DATA ISOLATION: Real Field Inspectors belonging to this district
   const districtInspectors = useMemo(() => {
-    const realMatches = COMPLETE_AP_FIELD_INSPECTORS.filter((insp) =>
+    const realMatches = liveInspectors.filter((insp) =>
       isDistrictMatch(insp.district, currentDistrict)
     );
 
@@ -537,35 +581,19 @@ export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
         email: insp.email,
         officeAddress: `${insp.mandal || currentDistrict} Mandal, ${insp.district} District`,
         avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80',
-        status: 'Active on Field' as const,
+        status: (insp.status?.toLowerCase() === 'on leave' ? 'On Duty' : 'Active on Field') as any,
       }));
     }
 
     const list = officers.filter(
-      (o) => o.role === 'Inspector' && (isDistrictMatch(o.district, currentDistrict) || o.district === 'State Level (AP)')
+      (o) => o.role === 'Inspector' && isDistrictMatch(o.district, currentDistrict)
     );
-    if (list.length === 0) {
-      return [
-        {
-          id: `insp-${currentDistrictData.id}-01`,
-          name: currentDistrictData.officerInCharge.name,
-          designation: `Field Inspector, ${currentDistrict} District`,
-          role: 'Inspector' as const,
-          district: currentDistrict as any,
-          phone: currentDistrictData.officerInCharge.phone,
-          email: `${currentDistrictData.id}.insp@water.ap.gov.in`,
-          officeAddress: `${currentDistrictData.headquarter}, Andhra Pradesh`,
-          avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80',
-          status: 'Active on Field' as const,
-        },
-      ];
-    }
     return list;
-  }, [currentDistrict, officers, currentDistrictData]);
+  }, [currentDistrict, officers, liveInspectors]);
 
   // STRICT DATA ISOLATION: Engineers & Action Workers belonging to this district
   const districtEngineers = useMemo(() => {
-    const realWorkers = COMPLETE_AP_ACTION_WORKERS.filter((w) =>
+    const realWorkers = liveWorkers.filter((w) =>
       isDistrictMatch(w.district, currentDistrict)
     );
 
@@ -585,26 +613,10 @@ export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
     }
 
     const list = officers.filter(
-      (o) => o.role === 'Action Engineer' && (isDistrictMatch(o.district, currentDistrict) || o.district === 'State Level (AP)')
+      (o) => o.role === 'Action Engineer' && isDistrictMatch(o.district, currentDistrict)
     );
-    if (list.length === 0) {
-      return [
-        {
-          id: `eng-${currentDistrictData.id}-01`,
-          name: `Er. ${currentDistrictData.officerInCharge.name.split(' ')[1] || 'K. Venkata'} Ramana`,
-          designation: `Executive Engineer (Action Wing), ${currentDistrict}`,
-          role: 'Action Engineer' as const,
-          district: currentDistrict as any,
-          phone: currentDistrictData.officerInCharge.phone,
-          email: `${currentDistrictData.id}.eng@water.ap.gov.in`,
-          officeAddress: `${currentDistrictData.headquarter}, Andhra Pradesh`,
-          avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&q=80',
-          status: 'Active on Field' as const,
-        },
-      ];
-    }
     return list;
-  }, [currentDistrict, officers, currentDistrictData]);
+  }, [currentDistrict, officers, liveWorkers]);
 
   const [selectedInspectorId, setSelectedInspectorId] = useState<string>(
     districtInspectors[0]?.id || ''
@@ -612,6 +624,19 @@ export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
   const [selectedEngineerId, setSelectedEngineerId] = useState<string>(
     districtEngineers[0]?.id || ''
   );
+
+  // Keep selected dropdown IDs synced when district changes or live Supabase rows arrive
+  useEffect(() => {
+    if (districtInspectors.length > 0 && !districtInspectors.some((i) => i.id === selectedInspectorId)) {
+      setSelectedInspectorId(districtInspectors[0].id);
+    }
+  }, [districtInspectors, selectedInspectorId]);
+
+  useEffect(() => {
+    if (districtEngineers.length > 0 && !districtEngineers.some((e) => e.id === selectedEngineerId)) {
+      setSelectedEngineerId(districtEngineers[0].id);
+    }
+  }, [districtEngineers, selectedEngineerId]);
 
   // STRICT DATA ISOLATION: Combined Water Assets for this District
   const districtWaterBodies = useMemo(() => {
@@ -930,10 +955,12 @@ export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
         ...selectedComplaintForEngineer,
         status: 'ACTION_ASSIGNED',
         assignedEngineer: engineer.name,
+        assignedEngineerId: engineer.id,
         assignedEngineerPhone: engineer.phone,
         assignedEngineerAt: new Date().toISOString(),
         workExecution: {
           id: `WE-${selectedComplaintForEngineer.id}`,
+          workerId: engineer.id,
           engineerName: engineer.name,
           engineerPhone: engineer.phone,
           assignedAt: new Date().toISOString(),
@@ -947,7 +974,8 @@ export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
         selectedComplaintForEngineer.id,
         engineer.name,
         engineer.phone,
-        engineerDeadline
+        engineerDeadline,
+        engineer.id
       );
 
       if (onUpdateComplaint) {
@@ -1013,9 +1041,9 @@ export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
 
   // The 9 Executive Flashcards definition (Exact match to image_734aec45.png)
   const NODAL_FLASHCARDS = useMemo(() => {
-    const districtTeamList = getDistrictTeamProfiles(currentDistrict);
-    const districtInspCount = districtTeamList.filter(t => t.role === 'Field Inspector').length;
-    const districtWrkCount = districtTeamList.filter(t => t.role === 'Action Worker').length;
+    const districtInspCount = districtInspectors.length;
+    const districtWrkCount = districtEngineers.length;
+    const districtTeamTotal = districtInspCount + districtWrkCount;
 
     return [
       {
@@ -1103,7 +1131,7 @@ export const NodalOfficerDashboard: React.FC<NodalOfficerDashboardProps> = ({
         category: 'gov',
         title: uiText.teamTitle,
         subtitle: uiText.teamSubtitle,
-        badge: `${districtTeamList.length} Personnel`,
+        badge: `${districtTeamTotal} Personnel`,
         badgeClass: 'bg-teal-50 text-teal-700 border-teal-200',
         icon: Users,
         iconBg: 'bg-teal-50 text-teal-600',

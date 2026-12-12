@@ -11,6 +11,7 @@ import React, { useState, useMemo } from 'react';
 import { CitizenComplaint } from '../../types/nirikshan';
 import { NodalComplaintsMapView } from './NodalComplaintsMapView';
 import { ComplaintWorkflowTimeline } from '../ComplaintWorkflowTimeline';
+import { isDistrictMatch } from '../../utils/inspectorFilter';
 import { 
   AlertTriangle, 
   Search, 
@@ -75,7 +76,7 @@ export const NodalComplaintsView: React.FC<NodalComplaintsViewProps> = ({
 
   // Real district complaints
   const districtComplaints = useMemo(() => {
-    return complaints.filter((c) => c.district.toLowerCase() === district.toLowerCase() || c.district === 'State Level (AP)');
+    return complaints.filter((c) => isDistrictMatch(c.district, district) || c.district === 'State Level (AP)');
   }, [complaints, district]);
 
   // Extract distinct mandals from complaints for the district
@@ -125,6 +126,9 @@ export const NodalComplaintsView: React.FC<NodalComplaintsViewProps> = ({
       let matchesStatus = true;
       if (selectedStatus === 'awaiting') matchesStatus = c.status === 'SUBMITTED' && !c.assignedInspector;
       else if (selectedStatus === 'inspection') matchesStatus = c.status === 'INSPECTOR_ASSIGNED';
+      else if (selectedStatus === 'inspection_completed') matchesStatus = c.status === 'INSPECTION_COMPLETED';
+      else if (selectedStatus === 'action_assigned') matchesStatus = c.status === 'ACTION_ASSIGNED' || c.status === 'WORKER_IN_PROGRESS';
+      else if (selectedStatus === 'verification_pending') matchesStatus = c.status === 'VERIFICATION_PENDING';
       else if (selectedStatus === 'resolved') matchesStatus = c.status === 'RESOLVED';
       else if (selectedStatus === 'rejected') matchesStatus = c.status === 'REJECTED';
 
@@ -386,6 +390,9 @@ export const NodalComplaintsView: React.FC<NodalComplaintsViewProps> = ({
                     <option value="all">{currentLang === 'hi' ? 'सभी स्थितियां' : currentLang === 'te' ? 'అన్ని స్థితులు' : 'All Statuses'}</option>
                     <option value="awaiting">{currentLang === 'hi' ? 'नई / मूल्यांकन प्रतीक्षित' : currentLang === 'te' ? 'కొత్తది / అంచనా కోసం వేచి ఉంది' : 'New / Awaiting Assessment'}</option>
                     <option value="inspection">{currentLang === 'hi' ? 'निरीक्षण जारी' : currentLang === 'te' ? 'తనిఖీలో ఉంది' : 'Under Inspection'}</option>
+                    <option value="inspection_completed">{currentLang === 'hi' ? 'निरीक्षण पूर्ण' : currentLang === 'te' ? 'తనిఖీ పూర్తయింది' : 'Inspection Completed'}</option>
+                    <option value="action_assigned">{currentLang === 'hi' ? 'वर्कर कार्य सक्रिय' : currentLang === 'te' ? 'పని ఆదేశం / పునరుద్ధరణ' : 'Worker Assigned / In Progress'}</option>
+                    <option value="verification_pending">{currentLang === 'hi' ? 'पुनः सत्यापन लंबित' : currentLang === 'te' ? 'పునః ధృవీకరణ పెండింగ్' : 'Awaiting Re-Verification'}</option>
                     <option value="resolved">{currentLang === 'hi' ? 'समाधान पूर्ण' : currentLang === 'te' ? 'పరిష్కరించబడింది' : 'Resolved'}</option>
                     <option value="rejected">{currentLang === 'hi' ? 'अस्वीकृत / सीमा बाहर' : currentLang === 'te' ? 'తిరస్కరించబడింది / పరిధి దాటింది' : 'Rejected / Out of Scope'}</option>
                   </select>
@@ -518,6 +525,24 @@ export const NodalComplaintsView: React.FC<NodalComplaintsViewProps> = ({
                               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
                                 <Clock className="w-3 h-3 text-blue-600" />
                                 {currentLang === 'hi' ? 'निरीक्षण जारी' : currentLang === 'te' ? 'తనిఖీలో ఉంది' : 'Under Inspection'}
+                              </span>
+                            )}
+                            {c.status === 'INSPECTION_COMPLETED' && (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">
+                                <ShieldCheck className="w-3 h-3 text-indigo-600" />
+                                {currentLang === 'hi' ? 'निरीक्षण पूर्ण (वर्कर लंबित)' : currentLang === 'te' ? 'తనిఖీ పూర్తయింది' : 'Inspection Completed'}
+                              </span>
+                            )}
+                            {c.status === 'ACTION_ASSIGNED' && (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-sky-50 text-sky-800 border border-sky-200">
+                                <Wrench className="w-3 h-3 text-sky-600" />
+                                {currentLang === 'hi' ? 'वर्कर नियुक्त' : currentLang === 'te' ? 'వర్కర్ నియమించబడ్డారు' : 'Worker Dispatched'}
+                              </span>
+                            )}
+                            {c.status === 'VERIFICATION_PENDING' && (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                <Clock className="w-3 h-3 text-amber-600" />
+                                {currentLang === 'hi' ? 'पुनः सत्यापन लंबित' : currentLang === 'te' ? 'పునః ధృవీకరణ పెండింగ్' : 'Awaiting Re-Verification'}
                               </span>
                             )}
                             {c.status === 'WORKER_IN_PROGRESS' && (

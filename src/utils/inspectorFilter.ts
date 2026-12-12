@@ -78,19 +78,17 @@ export function isComplaintAssignedToInspector(
 ): boolean {
   if (!complaint || !inspector) return false;
 
-  // 1. Direct match on assignedInspectorId
-  if (complaint.assignedInspectorId && inspector.inspector_id) {
-    const cId = complaint.assignedInspectorId.toLowerCase().trim();
+  // 1. Direct match on assignedInspectorId or inspectionReport.inspectorId
+  const compInspId = (complaint.assignedInspectorId || complaint.inspectionReport?.inspectorId || '').toLowerCase().trim();
+  if (compInspId && inspector.inspector_id) {
     const iId = inspector.inspector_id.toLowerCase().trim();
-    if (cId === iId) return true;
-    if (cId.replace('sup-insp-', '') === iId.replace('sup-insp-', '')) return true;
-    if ((cId === 'insp-vzm-01' || cId === 'ap-insp-vzm-101' || cId === 'sup-insp-ins-000') && (iId === 'insp-vzm-01' || iId === 'ap-insp-vzm-101' || iId === 'sup-insp-ins-000')) return true;
-    if ((cId === 'ins-001' || cId === 'sup-insp-ins-001') && (iId === 'ins-001' || iId === 'sup-insp-ins-001')) return true;
-    if ((cId === 'insp-pvm-01' || cId === 'ap-insp-pvm-201') && (iId === 'insp-pvm-01' || iId === 'ap-insp-pvm-201' || iId === 'ins-008')) return true;
-    if ((cId === 'insp-vzm-04' || cId === 'ap-insp-vzm-104') && (iId === 'ins-007' || iId === 'insp-vzm-04' || iId === 'ap-insp-vzm-104')) return true;
-    if ((cId === 'ins-007') && (iId === 'insp-vzm-04' || iId === 'ap-insp-vzm-104')) return true;
-    if ((cId === 'insp-vzm-02' || cId === 'ap-insp-vzm-102') && (iId === 'insp-vzm-02' || iId === 'ap-insp-vzm-102')) return true;
-    if ((cId === 'insp-vzm-03' || cId === 'ap-insp-vzm-103') && (iId === 'insp-vzm-03' || iId === 'ap-insp-vzm-103')) return true;
+    if (compInspId === iId) return true;
+    if (compInspId.replace('sup-insp-', '') === iId.replace('sup-insp-', '')) return true;
+  }
+
+  // Enforce strict district boundary for all non-ID matches (email, name, phone)
+  if (complaint.district && inspector.district && !isDistrictMatch(complaint.district, inspector.district)) {
+    return false;
   }
 
   // 2. Direct match on assignedInspectorEmail (full or prefix before @)
@@ -102,9 +100,22 @@ export function isComplaintAssignedToInspector(
     }
   }
 
-  // 3. Match on assignedInspector Name (e.g. Sri M. Appala Naidu, Sri V. Jagannadha Rao)
+  // 3. Match on assignedInspector Name
   if (complaint.assignedInspector && isInspectorNameMatch(complaint.assignedInspector, inspector)) {
     return true;
+  }
+
+  // 4. Match on verified phone number within the same district
+  const inspPhoneDigits = (inspector.phone || '').replace(/\D/g, '');
+  if (inspPhoneDigits.length >= 8) {
+    const assignedPhoneDigits = (complaint.assignedInspectorPhone || '').replace(/\D/g, '');
+    const reportPhoneDigits = (complaint.inspectionReport?.inspectorPhone || '').replace(/\D/g, '');
+    if (assignedPhoneDigits.length >= 8 && assignedPhoneDigits.slice(-8) === inspPhoneDigits.slice(-8)) {
+      return true;
+    }
+    if (reportPhoneDigits.length >= 8 && reportPhoneDigits.slice(-8) === inspPhoneDigits.slice(-8)) {
+      return true;
+    }
   }
 
   return false;

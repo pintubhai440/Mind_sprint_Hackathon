@@ -19,7 +19,6 @@ interface NirikshanTopBarProps {
   isSidebarOpen: boolean;
   onToggleSidebar: () => void;
   onOpenLodgeModal: () => void;
-  onOpenDirectoryModal: () => void;
   totalComplaintsCount: number;
 }
 
@@ -28,7 +27,6 @@ export const NirikshanTopBar: React.FC<NirikshanTopBarProps> = ({
   isSidebarOpen,
   onToggleSidebar,
   onOpenLodgeModal,
-  onOpenDirectoryModal,
   totalComplaintsCount,
 }) => {
   const getRoleBadge = (role: UserRoleType) => {
@@ -85,14 +83,6 @@ export const NirikshanTopBar: React.FC<NirikshanTopBarProps> = ({
             GOVT. OF ANDHRA PRADESH • WATER RESOURCES DEPT • VIZIANAGARAM & PARVATHIPURAM MANYAM
           </span>
         </div>
-
-        <button
-          onClick={onOpenDirectoryModal}
-          className="text-[10px] font-bold text-amber-300 hover:text-white flex items-center gap-1 transition-colors cursor-pointer shrink-0 ml-2"
-        >
-          <Phone className="w-3 h-3" />
-          <span className="hidden sm:inline">Helpline Directory</span>
-        </button>
       </div>
 
       {/* Main Bar */}
@@ -128,14 +118,6 @@ export const NirikshanTopBar: React.FC<NirikshanTopBarProps> = ({
             <AlertTriangle className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Lodge Complain</span>
             <span className="sm:hidden">Complain</span>
-          </button>
-
-          <button
-            onClick={onOpenDirectoryModal}
-            className="hidden sm:flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
-          >
-            <Phone className="w-3.5 h-3.5 text-[#0047ab]" />
-            <span>Officers</span>
           </button>
         </div>
       </div>

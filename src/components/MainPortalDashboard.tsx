@@ -13,7 +13,6 @@ interface MainPortalDashboardProps {
   complaints: CitizenComplaint[];
   onSelectRole: (role: UserRoleType) => void;
   onOpenLodgeModal: () => void;
-  onOpenDirectoryModal: () => void;
 }
 
 export const MainPortalDashboard: React.FC<MainPortalDashboardProps> = ({

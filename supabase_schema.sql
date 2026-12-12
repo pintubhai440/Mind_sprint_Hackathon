@@ -72,14 +72,14 @@ INSERT INTO public.citizen_complaints (
   'Near Beach Road culvert check dam', '{"lat": 18.0245, "lng": 83.4912}'::jsonb, 'Plastic & Polythene Waste (Bottles & Bags)', 
   'Heavy single-use plastic dumping choking the culvert inlet and causing stagnant black water.',
   'https://images.unsplash.com/photo-1611284446314-60a58ac0deb9?auto=format&fit=crop&w=800&q=80',
-  '2026-10-16 09:30:00', 'SUBMITTED', 'Sri K. Venkata Ramana, IAS'
+  '2026-10-16 09:30:00', 'SUBMITTED', 'Er. N. Subba Rao'
 ),
 (
   'CMP-AP-2026-102', 'Sujatha Reddy', 36, 'Female', '9440156789', 'Visakhapatnam', 'Pendurthi', 'Chintagatla', 
   'Meghadrigedda reservoir upper inlet stream', '{"lat": 17.7845, "lng": 83.1892}'::jsonb, 'Industrial Chemical Effluent / Factory Dye Discharge', 
   'Toxic colored wastewater discharging into upstream reservoir feeder from industrial cluster.',
   'https://images.unsplash.com/photo-1590486803833-1c5dc8ddd4c8?auto=format&fit=crop&w=800&q=80',
-  '2026-10-15 14:15:00', 'INSPECTION_COMPLETED', 'Dr. A. Mallikarjuna, IAS'
+  '2026-10-15 14:15:00', 'INSPECTION_COMPLETED', 'Er. S. Satyanarayana'
 )
 ON CONFLICT (id) DO NOTHING;
 
@@ -116,9 +116,9 @@ ALTER PUBLICATION supabase_realtime ADD TABLE public.departmental_roster;
 INSERT INTO public.departmental_roster (
   id, name, role, badge_id, phone, email, district, specialization_or_machinery, status
 ) VALUES
-('usr-nodal-01', 'Er. N. Subba Rao', 'Nodal Officer', 'AP-WRA-0402', '+91 98480 12345', 'nodal.vzm@nirikshan.ap.gov.in', 'Vizianagaram', 'Tatipudi Reservoir & Champavathi Basin Command Cell', 'Active'),
-('usr-nodal-02', 'Dr. A. Mallikarjuna, IAS', 'Nodal Officer', 'AP-WRA-0601', '+91 94401 56789', 'collector.vskp@ap.gov.in', 'Visakhapatnam', 'Meghadrigedda & Mudasarlova Basin Command', 'Active'),
-('usr-nodal-03', 'Smt. P. Hemalatha', 'Nodal Officer', 'AP-WRA-0711', '+91 94902 44321', 'nodal.pvm@nirikshan.ap.gov.in', 'Parvathipuram Manyam', 'Thotapalli Barrage & Nagavali River Basin', 'Active')
+('usr-nodal-01', 'Er. N. Subba Rao', 'Nodal Officer', 'NO-VZM-01', '+91 94901 82210', 'vizianagaram.nodal@water.ap.gov.in', 'Vizianagaram', 'Tatipudi Reservoir & Champavathi Basin Command Cell', 'Active'),
+('usr-nodal-02', 'Er. S. Satyanarayana', 'Nodal Officer', 'NO-VSK-01', '+91 94901 82345', 'visakhapatnam.nodal@water.ap.gov.in', 'Visakhapatnam', 'Meghadrigedda & Mudasarlova Basin Command', 'Active'),
+('usr-nodal-03', 'Smt. P. Hemalatha', 'Nodal Officer', 'NO-PVM-01', '+91 94902 44321', 'parvathipuram.nodal@water.ap.gov.in', 'Parvathipuram Manyam', 'Thotapalli Barrage & Janjhavathi River Basin', 'Active')
 ON CONFLICT (id) DO NOTHING;
 
 -- 9. Create field_inspectors table (Directly matching Supabase video + login credentials)
@@ -156,16 +156,16 @@ ALTER PUBLICATION supabase_realtime ADD TABLE public.field_inspectors;
 INSERT INTO public.field_inspectors (
   inspector_id, username, password, full_name, phone, email, district, mandal, nodal_officer_id, languages, status, meter_id, meter_last_calibrated, open_inspections, overdue_inspections, joined_on
 ) VALUES
-('INS-001', 'raviteja', 'raviteja@neer', 'Ravi Teja Naidu', '+91 90000 10001', 'ravi.teja@example.org', 'Vizianagaram', 'Bobbili', 'NO-VZM-01', 'Telugu/English', 'Active', 'TDS-VZM-001', '2026-04-10', 4, 0, '2025-11-20'),
-('INS-002', 'lakshmip', 'lakshmip@neer', 'Lakshmi Prasanna', '+91 90000 10002', 'lakshmi.p@example.org', 'Vizianagaram', 'Salur', 'NO-VZM-01', 'Telugu', 'Active', 'TDS-VZM-002', '2026-03-15', 6, 1, '2025-11-03'),
-('INS-003', 'srinivasad', 'srinivasad@neer', 'Srinivasa Rao Dedala', '+91 90000 10003', 'srinivasa.d@example.org', 'Vizianagaram', 'Cheepurupalli', 'NO-VZM-01', 'Telugu/Hindi', 'Active', 'TDS-VZM-003', '2026-04-01', 0, 0, '2026-01-14'),
-('INS-004', 'swathik', 'swathik@neer', 'Swathi Kumari', '+91 90000 10004', 'swathi.k@example.org', 'Vizianagaram', 'Nellimarla', 'NO-VZM-01', 'Telugu/English', 'Active', 'TDS-VZM-004', '2026-02-20', 2, 0, '2025-10-15'),
-('INS-005', 'appalab', 'appalab@neer', 'Appala Naidu Bodapati', '+91 90000 10005', 'appala.b@example.org', 'Vizianagaram', 'Gajapathinagaram', 'NO-VZM-01', 'Telugu', 'On leave', 'TDS-VZM-005', '2026-03-22', 0, 0, '2025-12-01'),
-('INS-006', 'madhavil', 'madhavil@neer', 'Madhavi Latha', '+91 90000 10006', 'madhavi.l@example.org', 'Vizianagaram', 'Srungavarapukota', 'NO-VZM-01', 'Telugu/Hindi', 'Active', NULL, NULL, 8, 2, '2026-02-14'),
-('INS-007', 'kraju', 'kraju@neer', 'Kiran Kumar Gola', '+91 90000 10007', 'kiran.g@example.org', 'Vizianagaram', 'Kothavalasa', 'NO-VZM-01', 'Telugu/English', 'Active', 'TDS-VZM-006', '2026-04-05', 5, 0, '2025-11-20'),
-('INS-008', 'rameshp', 'rameshp@neer', 'Ramesh Puppala', '+91 90000 10008', 'ramesh.p@example.org', 'Parvathipuram Manyam', 'Parvathipuram', 'NO-PVM-01', 'Telugu', 'Active', 'TDS-PVM-001', '2026-04-12', 3, 0, '2025-11-03'),
-('INS-009', 'sunithar', 'sunithar@neer', 'Sunitha Rani', '+91 90000 10009', 'sunitha.r@example.org', 'Parvathipuram Manyam', 'Palakonda', 'NO-PVM-01', 'Telugu/Hindi', 'Inactive', 'TDS-PVM-002', '2026-01-20', 0, 0, '2026-01-14'),
-('INS-010', 'venkatap', 'venkatap@neer', 'Venkata Ramana Pydi', '+91 90000 10010', 'venkata.p@example.org', 'Parvathipuram Manyam', 'Salur', 'NO-PVM-01', 'Telugu/English', 'Active', 'TDS-PVM-003', '2026-04-05', 2, 0, '2025-12-01')
+('INS-001', 'ravinaidu', 'ravinaidu@neer', 'Ravi Teja Naidu', '+91 90000 10001', 'ravi.naidu@example.org', 'Vizianagaram', 'Vizianagaram', 'NO-VZM-01', 'Telugu;English', 'Active', 'TDS-VZM-001', '2026-08-12', 4, 0, '2025-11-03'),
+('INS-002', 'lakshmip', 'lakshmip@neer', 'Lakshmi Prasanna', '+91 90000 10002', 'lakshmi.p@example.org', 'Vizianagaram', 'Bobbili', 'NO-VZM-01', 'Telugu;English', 'Active', 'TDS-VZM-002', '2026-07-30', 6, 1, '2025-11-03'),
+('INS-003', 'srinivasag', 'srinivasag@neer', 'Srinivasa Rao Gedela', '+91 90000 10003', 'srinivasa.g@example.org', 'Vizianagaram', 'Cheepurupalli', 'NO-VZM-01', 'Telugu', 'Active', 'TDS-VZM-003', '2026-09-05', 3, 0, '2025-12-15'),
+('INS-004', 'swathik', 'swathik@neer', 'Swathi Kumari', '+91 90000 10004', 'swathi.k@example.org', 'Vizianagaram', 'Nellimarla', 'NO-VZM-01', 'Telugu;Hindi', 'On leave', 'TDS-VZM-004', '2026-06-18', 0, 0, '2026-01-10'),
+('INS-005', 'appalab', 'appalab@neer', 'Appala Naidu Bodapati', '+91 90000 10005', 'appala.b@example.org', 'Vizianagaram', 'Gajapathinagaram', 'NO-VZM-01', 'Telugu', 'Active', 'TDS-VZM-005', '2026-02-20', 8, 3, '2025-11-20'),
+('INS-006', 'madhavil', 'madhavil@neer', 'Madhavi Latha', '+91 90000 10006', 'madhavi.l@example.org', 'Vizianagaram', 'Srungavarapukota', 'NO-VZM-01', 'Telugu;English', 'Active', NULL, NULL, 2, 0, '2026-03-02'),
+('INS-007', 'kirand', 'kirand@neer', 'Kiran Kumar Dola', '+91 90000 10007', 'kiran.d@example.org', 'Vizianagaram', 'Kothavalasa', 'NO-VZM-01', 'Telugu;English;Hindi', 'Active', 'TDS-VZM-006', '2026-09-22', 5, 1, '2026-02-14'),
+('INS-008', 'rameshg', 'rameshg@neer', 'Ramesh Babu Gummidi', '+91 90000 10008', 'ramesh.g@example.org', 'Parvathipuram Manyam', 'Parvathipuram', 'NO-PVM-01', 'Telugu;English', 'Active', 'TDS-PVM-001', '2026-08-28', 4, 0, '2025-12-01'),
+('INS-009', 'sunithar', 'sunithar@neer', 'Sunitha Rani', '+91 90000 10009', 'sunitha.r@example.org', 'Parvathipuram Manyam', 'Palakonda', 'NO-PVM-01', 'Telugu;Hindi;English', 'Active', 'TDS-PVM-002', '2026-09-10', 3, 2, '2026-01-18'),
+('INS-010', 'venkatap', 'venkatap@neer', 'Venkata Ramana Pydi', '+91 90000 10010', 'venkata.p@example.org', 'Parvathipuram Manyam', 'Salur', 'NO-PVM-01', 'Telugu', 'Inactive', 'TDS-PVM-003', '2026-04-05', 0, 0, '2025-12-01')
 ON CONFLICT (inspector_id) DO NOTHING;
 
 -- 10. Create action_workers table (Directly matching Supabase video)

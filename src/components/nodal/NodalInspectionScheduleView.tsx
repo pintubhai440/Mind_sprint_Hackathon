@@ -13,6 +13,8 @@ import {
   INITIAL_INSPECTION_SCHEDULE 
 } from '../../data/nodalOfficerData';
 import { AP_MANDAL_WISE_RAINFALL_2026 } from '../../data/apMandalWiseRainfall2026';
+import { COMPLETE_AP_FIELD_INSPECTORS, SupabaseFieldInspectorRow } from '../../data/allDistrictsTeamData';
+import { isDistrictMatch } from '../../utils/inspectorFilter';
 import { 
   Calendar as CalendarIcon, 
   CheckCircle2, 
@@ -49,7 +51,7 @@ import {
   Wrench
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { getSupabaseClient, isSupabaseConfigured } from '../../lib/supabase';
+import { getSupabaseClient, isSupabaseConfigured, fetchFieldInspectorsFromSupabase } from '../../lib/supabase';
 
 interface NodalInspectionScheduleViewProps {
   district: string;
@@ -150,7 +152,28 @@ export const NodalInspectionScheduleView: React.FC<NodalInspectionScheduleViewPr
   const [newMandal, setNewMandal] = useState(districtMandals[0] || 'Bobbili');
   const [newType, setNewType] = useState<'Pre-monsoon' | 'Routine' | 'Follow-up'>('Pre-monsoon');
   const [newDate, setNewDate] = useState('2026-10-28');
-  const [newInspector, setNewInspector] = useState('Pooja Reddy');
+  const [liveInspectors, setLiveInspectors] = useState<SupabaseFieldInspectorRow[]>(COMPLETE_AP_FIELD_INSPECTORS);
+
+  useEffect(() => {
+    let mounted = true;
+    fetchFieldInspectorsFromSupabase()
+      .then((rows) => {
+        if (mounted && rows && rows.length > 0) {
+          setLiveInspectors(rows);
+        }
+      })
+      .catch((err) => console.warn('[NodalInspectionScheduleView] Live inspector load error:', err));
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const districtInspectors = useMemo(() => {
+    const matched = liveInspectors.filter((i) => isDistrictMatch(i.district, district));
+    return matched.length > 0 ? matched : liveInspectors.slice(0, 5);
+  }, [liveInspectors, district]);
+
+  const [newInspector, setNewInspector] = useState(() => districtInspectors[0]?.full_name || 'Ravi Teja Naidu');
 
   // Calendar View State: initialized to current active operational month October 2026
   const [calendarDate, setCalendarDate] = useState<Date>(new Date(2026, 9, 1)); // October 2026
@@ -166,7 +189,7 @@ export const NodalInspectionScheduleView: React.FC<NodalInspectionScheduleViewPr
     }, 4000);
   };
 
-  // Update default mandal and code when district changes
+  // Update default mandal, inspector, and code when district changes
   useEffect(() => {
     setScheduleItems(initialDistrictSchedule);
     setSelectedInspection(initialDistrictSchedule[0]);
@@ -181,7 +204,7 @@ export const NodalInspectionScheduleView: React.FC<NodalInspectionScheduleViewPr
   const uninspected42Assets = useMemo<UninspectedAssetRecord[]>(() => {
     const assetTypes = ['Sluice Complex Gate', 'Infiltration Check Dam', 'Percolation Basin', 'Surplus Weir Channel', 'Deep Bore Recharge Well'];
     const risks: UninspectedAssetRecord['riskFactor'][] = ['Excessive Siltation', 'Jammed Spindle', 'Embankment Scour', 'Weeds & Debris Choke'];
-    const inspectors = ['M. Venkat', 'Pooja Reddy', 'K. Chandrasekhar', 'S. Rajesh', 'B. Lakshmi'];
+    const inspectors = districtInspectors.map((i) => i.full_name);
 
     return Array.from({ length: 42 }).map((_, i) => {
       const mandal = districtMandals[i % districtMandals.length] || district;
@@ -190,7 +213,7 @@ export const NodalInspectionScheduleView: React.FC<NodalInspectionScheduleViewPr
       const code = `AP-${districtPrefix}-${mandal.slice(0, 3).toUpperCase()}-${String(100 + i * 7).padStart(4, '0')}`;
       const name = `${mandal} ${type} #${(i % 8) + 1}`;
       const village = `${mandal} ${['North', 'East', 'South', 'Weir Basin', 'Canal Head'][i % 5]}`;
-      const inspector = inspectors[i % inspectors.length];
+      const inspector = inspectors[i % inspectors.length] || 'Field Inspector';
       const isOctober = i % 2 === 0;
       const day = isOctober ? 25 + (i % 6) : 1 + (i % 7);
       const targetDate = `2026-${isOctober ? '10' : '11'}-${String(day).padStart(2, '0')}`;
@@ -209,14 +232,25 @@ export const NodalInspectionScheduleView: React.FC<NodalInspectionScheduleViewPr
         targetDate,
       };
     });
-  }, [district, districtPrefix, districtMandals]);
+  }, [district, districtPrefix, districtMandals, districtInspectors]);
 
   // Multi-selection state for the 42 assets modal
   const [selectedAssetIds, setSelectedAssetIds] = useState<string[]>([]);
   const [reviewSearch, setReviewSearch] = useState<string>('');
   const [reviewMandalFilter, setReviewMandalFilter] = useState<string>('all');
-  const [batchInspector, setBatchInspector] = useState<string>('M. Venkat');
+  const [batchInspector, setBatchInspector] = useState<string>(() => districtInspectors[0]?.full_name || 'Ravi Teja Naidu');
   const [batchDate, setBatchDate] = useState<string>('2026-10-28');
+
+  useEffect(() => {
+    if (districtInspectors.length > 0) {
+      if (!districtInspectors.some((i) => i.full_name === newInspector)) {
+        setNewInspector(districtInspectors[0].full_name);
+      }
+      if (!districtInspectors.some((i) => i.full_name === batchInspector)) {
+        setBatchInspector(districtInspectors[0].full_name);
+      }
+    }
+  }, [districtInspectors, newInspector, batchInspector]);
 
   // Filtered 42 uninspected assets in modal
   const filteredUninspected = useMemo(() => {
@@ -268,6 +302,7 @@ export const NodalInspectionScheduleView: React.FC<NodalInspectionScheduleViewPr
     }
 
     const assetsToDispatch = uninspected42Assets.filter((a) => selectedAssetIds.includes(a.id));
+    const matchedBatchInsp = districtInspectors.find((i) => i.full_name === batchInspector);
     const newScheduleList: InspectionScheduleItem[] = assetsToDispatch.map((asset) => ({
       id: `INS-${districtPrefix}-2026-${Math.floor(1000 + Math.random() * 9000)}`,
       assetCode: asset.assetCode,
@@ -276,7 +311,7 @@ export const NodalInspectionScheduleView: React.FC<NodalInspectionScheduleViewPr
       type: 'Pre-monsoon',
       scheduledDate: batchDate || asset.targetDate,
       inspectorName: batchInspector || asset.assignedInspector,
-      inspectorPhone: '+91 94405 66778',
+      inspectorPhone: matchedBatchInsp?.phone || districtInspectors[0]?.phone || '+91 90000 10001',
       status: 'Scheduled',
       result: 'Dispatch Sent',
     }));
@@ -327,6 +362,7 @@ export const NodalInspectionScheduleView: React.FC<NodalInspectionScheduleViewPr
   const handleCreatePlanSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const uniqueId = `INS-${districtPrefix}-2026-${Date.now().toString().slice(-4)}${Math.floor(Math.random() * 90 + 10)}`;
+    const matchedNewInsp = districtInspectors.find((i) => i.full_name === newInspector);
     const newItem: InspectionScheduleItem = {
       id: uniqueId,
       assetCode: newAssetCode,
@@ -335,7 +371,7 @@ export const NodalInspectionScheduleView: React.FC<NodalInspectionScheduleViewPr
       type: newType,
       scheduledDate: newDate,
       inspectorName: newInspector,
-      inspectorPhone: '+91 94401 22334',
+      inspectorPhone: matchedNewInsp?.phone || districtInspectors[0]?.phone || '+91 90000 10001',
       status: 'Scheduled',
       result: 'Dispatch Sent',
     };
@@ -2184,9 +2220,11 @@ export const NodalInspectionScheduleView: React.FC<NodalInspectionScheduleViewPr
                     onChange={(e) => setBatchInspector(e.target.value)}
                     className="p-1.5 border border-slate-300 rounded-lg text-xs font-bold bg-white"
                   >
-                    <option value="M. Venkat">M. Venkat (Lead Field Verifier)</option>
-                    <option value="Pooja Reddy">Pooja Reddy (Sr. Hydrologist)</option>
-                    <option value="K. Chandrasekhar">K. Chandrasekhar (Surveillance Officer)</option>
+                    {districtInspectors.map((insp) => (
+                      <option key={insp.inspector_id} value={insp.full_name}>
+                        {insp.full_name} ({insp.mandal} • {insp.inspector_id})
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -2315,9 +2353,11 @@ export const NodalInspectionScheduleView: React.FC<NodalInspectionScheduleViewPr
                   onChange={(e) => setNewInspector(e.target.value)}
                   className="w-full p-2.5 border border-slate-300 rounded-lg text-xs font-semibold"
                 >
-                  <option value="Pooja Reddy">Pooja Reddy (Sr. Hydrologist)</option>
-                  <option value="M. Venkat">M. Venkat (Lead Surveyor)</option>
-                  <option value="K. Chandrasekhar">K. Chandrasekhar (Field Auditor)</option>
+                  {districtInspectors.map((insp) => (
+                    <option key={insp.inspector_id} value={insp.full_name}>
+                      {insp.full_name} ({insp.mandal} • {insp.inspector_id})
+                    </option>
+                  ))}
                 </select>
               </div>
 

@@ -22,7 +22,6 @@ interface NirikshanNavbarProps {
   authenticatedRoles: Record<UserRoleType, boolean>;
   onLogoutRole: (role: UserRoleType) => void;
   onOpenLodgeModal: () => void;
-  onOpenDirectoryModal: () => void;
   totalComplaintsCount: number;
 }
 
@@ -32,7 +31,6 @@ export const NirikshanNavbar: React.FC<NirikshanNavbarProps> = ({
   authenticatedRoles,
   onLogoutRole,
   onOpenLodgeModal,
-  onOpenDirectoryModal,
   totalComplaintsCount,
 }) => {
   const scrollRef = React.useRef<HTMLDivElement>(null);
@@ -103,16 +101,6 @@ export const NirikshanNavbar: React.FC<NirikshanNavbarProps> = ({
           <span className="hidden lg:inline text-blue-200 font-mono text-[10px]">
             JURISDICTION: VIZIANAGARAM & PARVATHIPURAM MANYAM DISTRICTS
           </span>
-        </div>
-
-        <div className="flex items-center space-x-2 text-xs ml-auto">
-          <button
-            onClick={onOpenDirectoryModal}
-            className="flex items-center gap-1 bg-white/10 hover:bg-white/20 text-sky-200 px-2 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer"
-          >
-            <Phone className="w-3 h-3 text-amber-300" />
-            <span>Official Helpline & Contacts</span>
-          </button>
         </div>
       </div>
 

@@ -90,7 +90,7 @@ interface EngineerDashboardProps {
   waterBodies: WaterBody[];
   onAcceptTask: (complaintId: string, beforePhotoUrl: string) => void;
   onBlockTask: (complaintId: string, reason: string) => void;
-  onCompleteTask: (complaintId: string, afterPhotoUrl: string, workSummary: string) => void;
+  onCompleteTask: (complaintId: string, afterPhotoUrl: string, workSummary: string, beforePhotoUrl?: string) => void;
   onViewChange?: (view: { isDirectory: boolean; worker: SupabaseActionWorkerRow | null }) => void;
 }
 
@@ -572,9 +572,9 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                 citizenGender: 'Other',
                 citizenPhone: t.citizenPhone || existing?.citizenPhone || '+91 94401 22334',
                 assignedNodalOfficer: t.assignedNodalOfficer || existing?.assignedNodalOfficer || 'District Nodal Officer',
-                assignedInspector: t.verificationInspectorName || existing?.assignedInspector || 'Sri K. Rama Krishna',
-                assignedInspectorPhone: t.verificationInspectorPhone || existing?.assignedInspectorPhone || '+91 94401 22334',
-                assignedInspectorId: t.verificationInspectorId || existing?.assignedInspectorId || 'insp-vzm-01',
+                assignedInspector: t.verificationInspectorName || existing?.assignedInspector || 'Field Inspector',
+                assignedInspectorPhone: t.verificationInspectorPhone || existing?.assignedInspectorPhone || '',
+                assignedInspectorId: t.verificationInspectorId || existing?.assignedInspectorId,
                 assignedEngineer: t.assignedWorkerName || existing?.assignedEngineer || selectedWorker.name_or_crew,
                 assignedEngineerPhone: t.assignedWorkerPhone || existing?.assignedEngineerPhone || selectedWorker.phone,
                 assignedEngineerId: selectedWorker.worker_id,
@@ -585,6 +585,7 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                 workExecution: (t.stage === 'assigned' || !t.stage) ? {
                   ...(existing?.workExecution || {}),
                   id: existing?.workExecution?.id || `EXEC-${targetId}`,
+                  workerId: selectedWorker.worker_id,
                   engineerName: t.assignedWorkerName || selectedWorker.name_or_crew,
                   engineerPhone: t.assignedWorkerPhone || selectedWorker.phone,
                   assignedAt: t.reportedDate || new Date().toISOString(),
@@ -698,16 +699,23 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
 
   const hasActiveRemediation = inProgressTasks.length > 0 || Boolean(executionTask);
 
-  // Auto-sync beforePhotoUrl whenever active task changes
+  // Auto-sync beforePhotoUrl & afterPhotoUrl whenever active task changes
   useEffect(() => {
     const candidateTask = executionTask || activeComplaint;
     if (candidateTask) {
-      const candidatePhoto =
+      const candidateBefore =
         candidateTask.workExecution?.beforePhotoUrl ||
         candidateTask.inspectionReport?.sitePhotoUrl ||
         candidateTask.photoUrl;
-      if (candidatePhoto) {
-        setBeforePhotoUrl(candidatePhoto);
+      if (candidateBefore) {
+        setBeforePhotoUrl(candidateBefore);
+      }
+      if (candidateTask.workExecution?.afterPhotoUrl) {
+        setAfterPhotoUrl(candidateTask.workExecution.afterPhotoUrl);
+        setAfterPhotoUploaded(true);
+      } else {
+        setAfterPhotoUrl(DEFAULT_AFTER_PHOTO);
+        setAfterPhotoUploaded(false);
       }
     }
   }, [activeComplaint?.id, executionTask?.id]);
@@ -832,9 +840,15 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
   const handleSubmitToInspectorForVerification = () => {
     const taskToComplete = executionTask || activeComplaint;
     if (!taskToComplete) return;
+    const finalBefore =
+      beforePhotoUrl ||
+      taskToComplete.workExecution?.beforePhotoUrl ||
+      taskToComplete.inspectionReport?.sitePhotoUrl ||
+      taskToComplete.photoUrl ||
+      DEFAULT_BEFORE_PHOTO;
     const finalAfter = afterPhotoUrl || DEFAULT_AFTER_PHOTO;
     const summary = `Remediation completed on site by ${workerCount}-worker excavation unit. Conduits and sluice aprons at ${taskToComplete.locationLandmark} de-silted, floating obstructions (${taskToComplete.wasteType || 'silt & debris'}) cleared, gate spindle greased and tested. Restored flow verified on camera.`;
-    onCompleteTask(taskToComplete.id, finalAfter, summary);
+    onCompleteTask(taskToComplete.id, finalAfter, summary, finalBefore);
 
     // Sync to nir_nodal_tasks
     try {
@@ -847,6 +861,7 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
               return {
                 ...t,
                 stage: 'under_verification',
+                beforePhotoUrl: finalBefore,
                 afterPhotoUrl: finalAfter,
                 remedialNotes: summary,
                 isCompletedByWorker: true,
@@ -952,7 +967,7 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
               )}
             </div>
             <h4 className="text-sm sm:text-base font-bold text-emerald-950">
-              Work Order for {declineSuccessNotice.location} returned to Nodal Officer P. Kalyani
+              Work Order for {declineSuccessNotice.location} returned to District Nodal Officer
             </h4>
             <div className="text-xs text-emerald-900 bg-white/90 p-3 rounded-xl border border-emerald-200/90 leading-relaxed shadow-2xs">
               <span className="font-bold text-emerald-950">Transmitted Reason: </span>
@@ -1330,12 +1345,12 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                           <div className="grid grid-cols-3 divide-x divide-slate-200/80 bg-slate-50/70 border border-slate-200/70 rounded-xl p-2.5 text-[11px]">
                             <div className="pr-2 space-y-0.5">
                               <span className="text-[9px] uppercase tracking-wider font-semibold text-slate-400 block">Nodal Officer</span>
-                              <div className="font-semibold text-slate-800 truncate">{task.assignedNodalOfficer || 'Dr. N. Subba Rao'}</div>
+                              <div className="font-semibold text-slate-800 truncate">{task.assignedNodalOfficer || `${selectedWorker.district} Nodal Officer`}</div>
                               <span className="text-[10px] text-emerald-600 font-medium">Triage: 2.4h</span>
                             </div>
                             <div className="px-2 space-y-0.5">
                               <span className="text-[9px] uppercase tracking-wider font-semibold text-slate-400 block">Field Inspector</span>
-                              <div className="font-semibold text-slate-800 truncate">{task.assignedInspector || 'Sri K. Rama Krishna'}</div>
+                              <div className="font-semibold text-slate-800 truncate">{task.assignedInspector || 'Field Inspector'}</div>
                               <span className="text-[10px] text-amber-700 font-medium">Verified</span>
                             </div>
                             <div className="pl-2 space-y-0.5">
@@ -1735,11 +1750,11 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                           </div>
                           <div className="flex items-center justify-between text-slate-700">
                             <span className="text-slate-500">2. Nodal Officer:</span>
-                            <span className="font-semibold text-sky-800">{activeComplaint.assignedNodalOfficer || 'P. Kalyani'}</span>
+                            <span className="font-semibold text-sky-800">{activeComplaint.assignedNodalOfficer || `${selectedWorker.district} Nodal Officer`}</span>
                           </div>
                           <div className="flex items-center justify-between text-slate-700">
                             <span className="text-slate-500">3. Field Inspector:</span>
-                            <span className="font-semibold text-amber-800">{activeComplaint.assignedInspector || 'Inspector R. Venkat'} (Verified)</span>
+                            <span className="font-semibold text-amber-800">{activeComplaint.assignedInspector || 'Field Inspector'} (Verified)</span>
                           </div>
                           <div className="flex items-center justify-between text-slate-700">
                             <span className="text-slate-500">4. Action Crew:</span>
@@ -2481,7 +2496,7 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
               </div>
               <div className="space-y-0.5 sm:border-r border-slate-200/80 pr-2">
                 <span className="text-[9px] uppercase font-semibold text-amber-600 block">3. Inspector</span>
-                <span className="font-semibold text-slate-900 block truncate">{(executionTask || activeComplaint)?.assignedInspector || 'Sri K. Rama Krishna'}</span>
+                <span className="font-semibold text-slate-900 block truncate">{(executionTask || activeComplaint)?.assignedInspector || 'Field Inspector'}</span>
                 <span className="text-amber-800 font-medium text-[10px] block">Site Verified</span>
               </div>
               <div className="space-y-0.5">
@@ -2506,13 +2521,13 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                       </h4>
                     </div>
                     <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded-md">
-                      Verified Baseline Proof
+                      {beforePhotoUploaded ? 'Before Photo Ready' : 'Verified Baseline Proof'}
                     </span>
                   </div>
 
                   <div className="relative rounded-xl overflow-hidden border border-slate-200 aspect-video bg-slate-900 shadow-2xs">
                     <img
-                      src={(executionTask || activeComplaint)?.workExecution?.beforePhotoUrl || beforePhotoUrl || (executionTask || activeComplaint)?.photoUrl || DEFAULT_BEFORE_PHOTO}
+                      src={beforePhotoUrl || (executionTask || activeComplaint)?.workExecution?.beforePhotoUrl || (executionTask || activeComplaint)?.photoUrl || DEFAULT_BEFORE_PHOTO}
                       onError={(e) => {
                         (e.currentTarget as HTMLImageElement).src = DEFAULT_BEFORE_PHOTO;
                       }}
@@ -2521,13 +2536,30 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                     />
                     <div className="absolute top-2.5 left-2.5 bg-emerald-600 text-white text-[10px] font-semibold px-2 py-0.5 rounded-md flex items-center gap-1 shadow-2xs">
                       <ShieldCheck className="w-3 h-3" />
-                      <span>Geo-stamped Proof</span>
+                      <span>Geo-stamped Before Proof</span>
                     </div>
                     <div className="absolute bottom-2 left-2.5 right-2.5 bg-black/75 backdrop-blur-md text-white text-[10px] font-mono px-3 py-1.5 rounded-xl flex items-center justify-between">
                       <span>{execLat.toFixed(4)}° N, {execLng.toFixed(4)}° E</span>
                       <span>Baseline: {(executionTask || activeComplaint)?.inspectionReport?.wasteLevel || ((executionTask || activeComplaint) as any)?.wasteLevel || 'Severe'}</span>
                     </div>
                   </div>
+
+                  <input
+                    type="file"
+                    ref={beforeFileInputRef}
+                    onChange={handleBeforePhotoUpload}
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => beforeFileInputRef.current?.click()}
+                    className="w-full py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 shadow-2xs"
+                  >
+                    <Camera className="w-3.5 h-3.5 text-[#0077B6]" />
+                    <span>Upload / Replace Before Photo</span>
+                  </button>
                 </div>
 
                 {/* Step 3: Take AFTER Photo Upload Box */}
@@ -2544,24 +2576,43 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                     </span>
                   </div>
 
+                  <input
+                    type="file"
+                    ref={fileInputRef}
+                    onChange={handleAfterPhotoUpload}
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                  />
+
                   {afterPhotoUploaded ? (
-                    <div className="relative rounded-xl overflow-hidden border border-slate-200 aspect-video bg-slate-900 shadow-2xs">
-                      <img
-                        src={afterPhotoUrl || DEFAULT_AFTER_PHOTO}
-                        onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).src = DEFAULT_AFTER_PHOTO;
-                        }}
-                        alt="Restored State"
-                        className="w-full h-full object-cover"
-                      />
-                      <div className="absolute top-2.5 left-2.5 bg-emerald-600 text-white text-[10px] font-semibold px-2.5 py-0.5 rounded-lg flex items-center gap-1 shadow-2xs">
-                        <CheckCircle2 className="w-3 h-3" />
-                        <span>Restored Water Flow Captured</span>
+                    <div className="space-y-2.5">
+                      <div className="relative rounded-xl overflow-hidden border border-slate-200 aspect-video bg-slate-900 shadow-2xs">
+                        <img
+                          src={afterPhotoUrl || DEFAULT_AFTER_PHOTO}
+                          onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).src = DEFAULT_AFTER_PHOTO;
+                          }}
+                          alt="Restored State"
+                          className="w-full h-full object-cover"
+                        />
+                        <div className="absolute top-2.5 left-2.5 bg-emerald-600 text-white text-[10px] font-semibold px-2.5 py-0.5 rounded-lg flex items-center gap-1 shadow-2xs">
+                          <CheckCircle2 className="w-3 h-3" />
+                          <span>Restored Water Flow Captured</span>
+                        </div>
+                        <div className="absolute bottom-2 left-2.5 right-2.5 bg-black/75 backdrop-blur-md text-white text-[10px] font-mono px-3 py-1.5 rounded-xl flex items-center justify-between">
+                          <span>{execLat.toFixed(4)}° N, {execLng.toFixed(4)}° E</span>
+                          <span>Clean Gate Verified</span>
+                        </div>
                       </div>
-                      <div className="absolute bottom-2 left-2.5 right-2.5 bg-black/75 backdrop-blur-md text-white text-[10px] font-mono px-3 py-1.5 rounded-xl flex items-center justify-between">
-                        <span>{execLat.toFixed(4)}° N, {execLng.toFixed(4)}° E</span>
-                        <span>Clean Gate Verified</span>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="w-full py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 shadow-2xs"
+                      >
+                        <Camera className="w-3.5 h-3.5 text-[#0077B6]" />
+                        <span>Replace / Re-take After Photo</span>
+                      </button>
                     </div>
                   ) : (
                     <div className="bg-white border border-sky-100 rounded-xl p-5 text-center space-y-3">
@@ -2574,15 +2625,8 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                           Take clear photo of clean gate and restored water flow at {(executionTask || activeComplaint)?.locationLandmark}.
                         </p>
                       </div>
-                      <input
-                        type="file"
-                        ref={fileInputRef}
-                        onChange={handleAfterPhotoUpload}
-                        accept="image/*"
-                        capture="environment"
-                        className="hidden"
-                      />
                       <button
+                        type="button"
                         onClick={() => fileInputRef.current?.click()}
                         className="px-4 py-2 bg-[#0077B6] hover:bg-[#03045E] text-white rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-2 mx-auto shadow-xs"
                       >
@@ -2953,7 +2997,7 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                     <ShieldCheck className="w-4 h-4 text-[#0077B6] shrink-0 mt-0.5" />
                     <div className="text-xs">
                       <span className="font-semibold text-slate-900">
-                        Dispatched to Inspector {task.assignedInspector || 'Sri K. Rama Krishna'}
+                        Dispatched to Inspector {task.assignedInspector || 'Field Inspector'}
                       </span>
                       <p className="text-slate-600 text-[11px] mt-0.5">
                         Inspector will physically verify site in Tab 2 'Repair Verifications' of their portal and statutorily close the case.

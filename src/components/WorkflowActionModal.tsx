@@ -1,12 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { CitizenComplaint, InspectorReport, EngineerWorkExecution } from '../types/nirikshan';
 import { useLanguage } from '../context/LanguageContext';
-import { 
-  AP_FIELD_INSPECTORS_ROSTER, 
-  AP_REMEDIATION_WORKERS_ROSTER,
+import {
+  COMPLETE_AP_FIELD_INSPECTORS,
+  COMPLETE_AP_ACTION_WORKERS,
+  SupabaseFieldInspectorRow,
+  SupabaseActionWorkerRow,
+} from '../data/allDistrictsTeamData';
+import {
   FieldInspectorProfile,
-  RemediationWorkerProfile 
+  RemediationWorkerProfile,
 } from '../data/operationalRosterData';
+import {
+  fetchFieldInspectorsFromSupabase,
+  fetchActionWorkersFromSupabase,
+} from '../lib/supabase';
 import { isDistrictMatch } from '../utils/workerFilter';
 import { 
   X, 
@@ -292,40 +300,98 @@ export const WorkflowActionModal: React.FC<WorkflowActionModalProps> = ({
   const langKey = (language === 'hi' || language === 'te') ? language : 'en';
   const txt = MODAL_TEXT[langKey];
 
+  const [rawInspectors, setRawInspectors] = useState<SupabaseFieldInspectorRow[]>(COMPLETE_AP_FIELD_INSPECTORS);
+  const [rawWorkers, setRawWorkers] = useState<SupabaseActionWorkerRow[]>(COMPLETE_AP_ACTION_WORKERS);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    Promise.all([
+      fetchFieldInspectorsFromSupabase(),
+      fetchActionWorkersFromSupabase(),
+    ]).then(([inspRows, workerRows]) => {
+      if (!active) return;
+      if (inspRows && inspRows.length > 0) setRawInspectors(inspRows);
+      if (workerRows && workerRows.length > 0) setRawWorkers(workerRows);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
+
+  const inspectorsRoster = useMemo<FieldInspectorProfile[]>(() => {
+    return rawInspectors.map((i) => ({
+      id: i.inspector_id,
+      badgeId: i.inspector_id,
+      name: i.full_name,
+      district: i.district,
+      assignedMandals: [i.mandal || 'Central Command'],
+      phone: i.phone,
+      email: i.email,
+      specialization: i.meter_id ? `Calibrated Meter ${i.meter_id} • Water Quality` : 'Water Quality & Field Auditing',
+      activeInspectionsCount: i.open_inspections ?? 0,
+      rating: 4.9,
+      avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80',
+    }));
+  }, [rawInspectors]);
+
+  const workersRoster = useMemo<RemediationWorkerProfile[]>(() => {
+    return rawWorkers.map((w) => {
+      const isContractor = w.type === 'Contractor';
+      const isCrew = w.type === 'Crew';
+      return {
+        id: w.worker_id,
+        crewCode: w.worker_id,
+        leadName: w.name_or_crew || w.contact_person,
+        designation: `${w.type} (Lead: ${w.contact_person})`,
+        district: w.district,
+        phone: w.phone,
+        contractorAgency: `${w.type} Unit`,
+        primaryMachinery: w.skills || 'Desilting & Earthworks Unit',
+        crewStrength: isContractor ? 12 : isCrew ? 6 : 4,
+        avgHauledTonsPerDay: isContractor ? 9.5 : isCrew ? 6.2 : 4.8,
+        status: w.availability === 'Busy' ? 'On Active Site' : w.availability === 'On leave' ? 'Standby' : 'Ready for Dispatch',
+        avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&q=80',
+      };
+    });
+  }, [rawWorkers]);
+
   // Active step selected in modal (2, 3, 4, 5, or 6)
   const [activeStepTab, setActiveStepTab] = useState<number>(initialStep >= 2 ? initialStep : 2);
 
   // Form states for Step 2: Assign Inspector
   const [selectedInspectorId, setSelectedInspectorId] = useState<string>(() => {
     if (complaint.assignedInspectorId) return complaint.assignedInspectorId;
-    const matchByName = AP_FIELD_INSPECTORS_ROSTER.find(i => i.name === complaint.assignedInspector);
+    const matchByName = inspectorsRoster.find(i => i.name === complaint.assignedInspector);
     if (matchByName) return matchByName.id;
-    const matchDistrict = AP_FIELD_INSPECTORS_ROSTER.find(i => isDistrictMatch(i.district, complaint.district || ''));
-    return matchDistrict ? matchDistrict.id : AP_FIELD_INSPECTORS_ROSTER[0].id;
+    const matchDistrict = inspectorsRoster.find(i => isDistrictMatch(i.district, complaint.district || ''));
+    return matchDistrict ? matchDistrict.id : inspectorsRoster[0]?.id || '';
   });
   const [inspectorNotes, setInspectorNotes] = useState<string>(txt.step2.defaultNote);
 
   useEffect(() => {
     if (complaint) {
-      if (complaint.assignedInspectorId && AP_FIELD_INSPECTORS_ROSTER.some(i => i.id === complaint.assignedInspectorId)) {
-        setSelectedInspectorId(complaint.assignedInspectorId);
+      if (complaint.assignedInspectorId && inspectorsRoster.some(i => i.id.toLowerCase() === complaint.assignedInspectorId!.toLowerCase())) {
+        const found = inspectorsRoster.find(i => i.id.toLowerCase() === complaint.assignedInspectorId!.toLowerCase());
+        if (found) setSelectedInspectorId(found.id);
       } else {
-        const matchByName = AP_FIELD_INSPECTORS_ROSTER.find(i => i.name === complaint.assignedInspector);
-        const matchDistrict = AP_FIELD_INSPECTORS_ROSTER.find(i => isDistrictMatch(i.district, complaint.district || ''));
+        const matchByName = inspectorsRoster.find(i => i.name.toLowerCase() === (complaint.assignedInspector || '').toLowerCase());
+        const matchDistrict = inspectorsRoster.find(i => isDistrictMatch(i.district, complaint.district || ''));
         if (matchByName) setSelectedInspectorId(matchByName.id);
         else if (matchDistrict) setSelectedInspectorId(matchDistrict.id);
       }
 
-      if (complaint.assignedEngineerId && AP_REMEDIATION_WORKERS_ROSTER.some(w => w.id === complaint.assignedEngineerId)) {
-        setSelectedWorkerId(complaint.assignedEngineerId);
+      if (complaint.assignedEngineerId && workersRoster.some(w => w.id.toLowerCase() === complaint.assignedEngineerId!.toLowerCase())) {
+        const foundW = workersRoster.find(w => w.id.toLowerCase() === complaint.assignedEngineerId!.toLowerCase());
+        if (foundW) setSelectedWorkerId(foundW.id);
       } else {
-        const matchByName = AP_REMEDIATION_WORKERS_ROSTER.find(w => w.leadName === complaint.assignedEngineer);
-        const matchDistrict = AP_REMEDIATION_WORKERS_ROSTER.find(w => isDistrictMatch(w.district, complaint.district || ''));
+        const matchByName = workersRoster.find(w => w.leadName.toLowerCase() === (complaint.assignedEngineer || '').toLowerCase());
+        const matchDistrict = workersRoster.find(w => isDistrictMatch(w.district, complaint.district || ''));
         if (matchByName) setSelectedWorkerId(matchByName.id);
         else if (matchDistrict) setSelectedWorkerId(matchDistrict.id);
       }
     }
-  }, [complaint]);
+  }, [complaint, inspectorsRoster, workersRoster]);
 
   // Form states for Step 3: Inspector Report
   const [inspectionWasteLevel, setInspectionWasteLevel] = useState<'Low' | 'Moderate' | 'Heavy' | 'Severe Choke'>(
@@ -350,10 +416,10 @@ export const WorkflowActionModal: React.FC<WorkflowActionModalProps> = ({
   // Form states for Step 4: Assign Worker & Machinery
   const [selectedWorkerId, setSelectedWorkerId] = useState<string>(() => {
     if (complaint.assignedEngineerId) return complaint.assignedEngineerId;
-    const matchByName = AP_REMEDIATION_WORKERS_ROSTER.find(w => w.leadName === complaint.assignedEngineer);
+    const matchByName = workersRoster.find(w => w.leadName === complaint.assignedEngineer);
     if (matchByName) return matchByName.id;
-    const matchDistrict = AP_REMEDIATION_WORKERS_ROSTER.find(w => isDistrictMatch(w.district, complaint.district || ''));
-    return matchDistrict ? matchDistrict.id : AP_REMEDIATION_WORKERS_ROSTER[0].id;
+    const matchDistrict = workersRoster.find(w => isDistrictMatch(w.district, complaint.district || ''));
+    return matchDistrict ? matchDistrict.id : workersRoster[0]?.id || '';
   });
   const [machineryType, setMachineryType] = useState<string>(
     complaint.machineryDeployed || '1x JCB 3DX Heavy Backhoe Loader + 2 Tippers'
@@ -379,8 +445,8 @@ export const WorkflowActionModal: React.FC<WorkflowActionModalProps> = ({
   const [isSatisfactory, setIsSatisfactory] = useState<boolean>(true);
   const [finalRemarks, setFinalRemarks] = useState<string>(txt.step6.defaultRemarks);
 
-  const selectedInspector = AP_FIELD_INSPECTORS_ROSTER.find(i => i.id === selectedInspectorId) || AP_FIELD_INSPECTORS_ROSTER[0];
-  const selectedWorker = AP_REMEDIATION_WORKERS_ROSTER.find(w => w.id === selectedWorkerId) || AP_REMEDIATION_WORKERS_ROSTER[0];
+  const selectedInspector = inspectorsRoster.find(i => i.id === selectedInspectorId) || inspectorsRoster[0];
+  const selectedWorker = workersRoster.find(w => w.id === selectedWorkerId) || workersRoster[0];
 
   const handleApplyStep = (targetStep: number) => {
     const nowIso = new Date().toISOString();
@@ -398,6 +464,7 @@ export const WorkflowActionModal: React.FC<WorkflowActionModalProps> = ({
       // Step 3: Submit Inspector Report
       const newReport: InspectorReport = {
         id: complaint.inspectionReport?.id || `IR-${Date.now().toString().slice(-4)}`,
+        inspectorId: selectedInspector.id,
         inspectorName: selectedInspector.name,
         inspectorPhone: selectedInspector.phone,
         inspectedAt: nowIso,
@@ -412,6 +479,7 @@ export const WorkflowActionModal: React.FC<WorkflowActionModalProps> = ({
         validationRemarks: inspectionRemarks,
       };
       updated.assignedInspector = selectedInspector.name;
+      updated.assignedInspectorId = selectedInspector.id;
       updated.assignedInspectorPhone = selectedInspector.phone;
       updated.inspectionReport = newReport;
       updated.status = isComplaintValid ? 'INSPECTION_COMPLETED' : 'REJECTED';
@@ -419,6 +487,7 @@ export const WorkflowActionModal: React.FC<WorkflowActionModalProps> = ({
       // Step 4: Assign Worker / Engineer
       const newWork: EngineerWorkExecution = {
         id: complaint.workExecution?.id || `WE-${Date.now().toString().slice(-4)}`,
+        workerId: selectedWorker.id,
         engineerName: selectedWorker.leadName,
         engineerPhone: selectedWorker.phone,
         assignedAt: nowIso,
@@ -428,6 +497,7 @@ export const WorkflowActionModal: React.FC<WorkflowActionModalProps> = ({
         workSummary: workerNotes,
       };
       updated.assignedEngineer = selectedWorker.leadName;
+      updated.assignedEngineerId = selectedWorker.id;
       updated.assignedEngineerPhone = selectedWorker.phone;
       updated.assignedEngineerAt = nowIso;
       updated.machineryDeployed = machineryType;
@@ -437,6 +507,7 @@ export const WorkflowActionModal: React.FC<WorkflowActionModalProps> = ({
       // Step 5: Worker Marks Finished & Uploads Proof
       const currentWork = updated.workExecution || {
         id: `WE-${Date.now().toString().slice(-4)}`,
+        workerId: selectedWorker.id,
         engineerName: selectedWorker.leadName,
         engineerPhone: selectedWorker.phone,
         assignedAt: nowIso,
@@ -455,6 +526,7 @@ export const WorkflowActionModal: React.FC<WorkflowActionModalProps> = ({
       // Step 6: Final Inspector Verification & Resolved
       const currentReport = updated.inspectionReport || {
         id: `IR-${Date.now().toString().slice(-4)}`,
+        inspectorId: selectedInspector.id,
         inspectorName: selectedInspector.name,
         inspectorPhone: selectedInspector.phone,
         inspectedAt: nowIso,
@@ -567,7 +639,7 @@ export const WorkflowActionModal: React.FC<WorkflowActionModalProps> = ({
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-800"
                 >
                   <optgroup label={`Registered Inspectors in ${complaint.district || 'District'}`}>
-                    {AP_FIELD_INSPECTORS_ROSTER.filter(
+                    {inspectorsRoster.filter(
                       i => isDistrictMatch(i.district, complaint.district || '')
                     ).map((insp, idx) => (
                       <option key={`${insp.id}-dist-${idx}`} value={insp.id}>
@@ -576,7 +648,7 @@ export const WorkflowActionModal: React.FC<WorkflowActionModalProps> = ({
                     ))}
                   </optgroup>
                   <optgroup label="Other Districts & Statewide">
-                    {AP_FIELD_INSPECTORS_ROSTER.filter(
+                    {inspectorsRoster.filter(
                       i => !isDistrictMatch(i.district, complaint.district || '')
                     ).map((insp, idx) => (
                       <option key={`${insp.id}-state-${idx}`} value={insp.id}>
@@ -800,7 +872,7 @@ export const WorkflowActionModal: React.FC<WorkflowActionModalProps> = ({
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-800"
                 >
                   <optgroup label={`Remediation Units & Crews in ${complaint.district || 'District'}`}>
-                    {AP_REMEDIATION_WORKERS_ROSTER.filter(
+                    {workersRoster.filter(
                       w => isDistrictMatch(w.district, complaint.district || '')
                     ).map((w, idx) => (
                       <option key={`${w.id}-dist-${idx}`} value={w.id}>
@@ -809,7 +881,7 @@ export const WorkflowActionModal: React.FC<WorkflowActionModalProps> = ({
                     ))}
                   </optgroup>
                   <optgroup label="Other Districts & Statewide Fleet">
-                    {AP_REMEDIATION_WORKERS_ROSTER.filter(
+                    {workersRoster.filter(
                       w => !isDistrictMatch(w.district, complaint.district || '')
                     ).map((w, idx) => (
                       <option key={`${w.id}-state-${idx}`} value={w.id}>

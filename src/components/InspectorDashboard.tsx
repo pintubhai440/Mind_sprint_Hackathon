@@ -31,7 +31,11 @@ import {
   SupabaseFieldInspectorRow 
 } from '../data/allDistrictsTeamData';
 import { isComplaintAssignedToInspector, isDistrictMatch, isInspectorNameMatch } from '../utils/inspectorFilter';
-import { getSupabaseClient, isSupabaseConfigured, saveComplaintToSupabase, mapRowToFieldInspector } from '../lib/supabase';
+import {
+  isSupabaseConfigured,
+  fetchFieldInspectorsFromSupabase,
+  subscribeToFieldInspectors,
+} from '../lib/supabase';
 import { InspectorTodayView } from './inspector/InspectorTodayView';
 import { InspectorVerifyView } from './inspector/InspectorVerifyView';
 import { InspectorRealSatelliteMap } from './inspector/InspectorRealSatelliteMap';
@@ -334,9 +338,9 @@ export const InspectorDashboard: React.FC<InspectorDashboardProps> = ({
     // 1. First add locally submitted completed dossiers
     locallyCompletedDossiers.forEach((item) => {
       if (
-        !item.inspectorName ||
-        isInspectorNameMatch(item.inspectorName, selectedInspector) ||
-        isDistrictMatch(item.district, selectedInspector.district)
+        item.inspectorName
+          ? isInspectorNameMatch(item.inspectorName, selectedInspector)
+          : isDistrictMatch(item.district, selectedInspector.district)
       ) {
         if (!seenIds.has(item.id)) {
           seenIds.add(item.id);
@@ -657,7 +661,7 @@ export const InspectorDashboard: React.FC<InspectorDashboardProps> = ({
                   assetCode: t.assetCode || `AP-${distCode}-AST-${t.id.replace(/\D/g, '') || '101'}`,
                   catchmentBasin: `${t.mandal || mandal} Basin`,
                   subBasin: `${t.district || selectedInspector.district} Watershed`,
-                  actionWorkerName: t.assignedWorkerName || 'Er. T. Venkata Ramana',
+                  actionWorkerName: t.assignedWorkerName || 'Action Worker',
                   actionWorkerTeam: t.machineryType || 'Mechanical Desilting Unit',
                   workExecutionClosedDate: 'Remediation Logged',
                   executionDurationDays: 3,
@@ -671,7 +675,7 @@ export const InspectorDashboard: React.FC<InspectorDashboardProps> = ({
                   beforeDefectNotes: t.description || 'Canal obstructed with debris and silt accumulation.',
                   afterPhotoUrl: t.afterPhotoUrl || 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=600&q=80',
                   afterDate: 'Remediation completed',
-                  afterWorkerName: t.assignedWorkerName || 'Er. T. Venkata Ramana',
+                  afterWorkerName: t.assignedWorkerName || 'Action Worker',
                   afterExcavationCubicMeters: `${t.excavatedVolumeM3 || 3800} m³`,
                   afterWorkerClosureNotes: t.remedialNotes || 'Excavation completed, channel de-choked.',
                   readings: [
@@ -764,31 +768,45 @@ export const InspectorDashboard: React.FC<InspectorDashboardProps> = ({
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [sunlightMode, setSunlightMode] = useState<boolean>(false);
 
-  // Fetch live inspectors from Supabase
+  // Fetch live inspectors from Supabase (completely replaces static baseline when populated)
   useEffect(() => {
-    const client = getSupabaseClient();
-    if (!client) return;
+    let isMounted = true;
 
-    client
-      .from('field_inspectors')
-      .select('*')
-      .then(({ data, error }) => {
-        if (!error && Array.isArray(data) && data.length > 0) {
+    const loadLiveInspectors = async () => {
+      try {
+        const rows = await fetchFieldInspectorsFromSupabase();
+        if (isMounted && rows && rows.length > 0) {
+          setAllInspectors(rows);
           setIsSupabaseLive(true);
-          // Deduplicate and merge with baseline
-          const map = new Map<string, SupabaseFieldInspectorRow>();
-          COMPLETE_AP_FIELD_INSPECTORS.forEach((i) => map.set(i.inspector_id, i));
-
-          data.forEach((row: any) => {
-            const mapped = mapRowToFieldInspector(row);
-            if (mapped.inspector_id) {
-              map.set(mapped.inspector_id, mapped);
-            }
-          });
-
-          setAllInspectors(Array.from(map.values()));
+        } else if (isMounted) {
+          setIsSupabaseLive(isSupabaseConfigured());
         }
-      });
+      } catch (err) {
+        console.warn('[InspectorDashboard] Live field inspectors fetch error:', err);
+        if (isMounted) {
+          setIsSupabaseLive(isSupabaseConfigured());
+        }
+      }
+    };
+
+    loadLiveInspectors();
+
+    const unsubscribe = subscribeToFieldInspectors(() => {
+      loadLiveInspectors();
+    });
+
+    const handleConfigChanged = () => {
+      setIsSupabaseLive(isSupabaseConfigured());
+      loadLiveInspectors();
+    };
+
+    window.addEventListener('supabase-config-changed', handleConfigChanged);
+
+    return () => {
+      isMounted = false;
+      unsubscribe();
+      window.removeEventListener('supabase-config-changed', handleConfigChanged);
+    };
   }, []);
 
   // Handle Sign Out -> Clear Govt session cleanly
@@ -1318,6 +1336,10 @@ export const InspectorDashboard: React.FC<InspectorDashboardProps> = ({
           inspector={selectedInspector}
           tasks={activeVerificationTasks}
           activeTaskId={activeVerifyTaskId}
+          completedInitialCount={completedInspections.length}
+          hasAssignedWorkerTasks={myAssignedComplaints.some(
+            (c) => Boolean(c.assignedEngineer || c.workExecution?.engineerName) && c.status !== 'RESOLVED'
+          )}
           onSelectTask={(id) => setActiveVerifyTaskId(id)}
           onVerifySignOff={handleVerifySignOff}
           onRejectRepair={handleRejectRepair}

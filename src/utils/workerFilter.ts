@@ -166,36 +166,30 @@ export function isComplaintAssignedToWorker(
 
   const wId = (worker.worker_id || '').toLowerCase().trim();
 
-  // 1. Direct or aliased worker ID match
-  if ((complaint as any).assignedEngineerId && wId) {
-    const cId = String((complaint as any).assignedEngineerId).toLowerCase().trim();
+  // 1. Direct worker ID match (top-level or embedded inside workExecution.workerId)
+  const rawCompWorkerId = (complaint as any).assignedEngineerId || complaint.workExecution?.workerId || '';
+  if (rawCompWorkerId && wId) {
+    const cId = String(rawCompWorkerId).toLowerCase().trim();
     if (cId === wId) return true;
     if (cId.replace('sup-wrk-', '') === wId.replace('sup-wrk-', '')) return true;
-    if ((cId === 'wrk-vzm-01' || cId === 'sup-wrk-vzm-01') && (wId === 'wrk-vzm-01' || wId === 'sup-wrk-vzm-01')) return true;
-    if ((cId === 'mw-006' || cId === 'mw-005' || cId === 'sup-wrk-mw-005' || cId === 'sup-wrk-mw-006') && (wId === 'mw-006' || wId === 'mw-005' || wId === 'sup-wrk-mw-005' || wId === 'sup-wrk-mw-006')) return true;
+  }
+
+  // Enforce strict district boundary for all name and phone matches
+  if (complaint.district && worker.district && !isDistrictMatch(complaint.district, worker.district)) {
+    return false;
   }
 
   // 2. Direct match on assignedEngineer name/crew
-  if (complaint.assignedEngineer) {
-    if (isWorkerNameMatch(complaint.assignedEngineer, worker)) {
-      if (complaint.district && worker.district && !isDistrictMatch(complaint.district, worker.district)) {
-        return false;
-      }
-      return true;
-    }
+  if (complaint.assignedEngineer && isWorkerNameMatch(complaint.assignedEngineer, worker)) {
+    return true;
   }
 
   // 3. Match on workExecution.engineerName
-  if (complaint.workExecution?.engineerName) {
-    if (isWorkerNameMatch(complaint.workExecution.engineerName, worker)) {
-      if (complaint.district && worker.district && !isDistrictMatch(complaint.district, worker.district)) {
-        return false;
-      }
-      return true;
-    }
+  if (complaint.workExecution?.engineerName && isWorkerNameMatch(complaint.workExecution.engineerName, worker)) {
+    return true;
   }
 
-  // 4. Match on verified registered phone number
+  // 4. Match on verified registered phone number within the same district
   const workerPhoneDigits = (worker.phone || '').replace(/\D/g, '');
   if (workerPhoneDigits.length >= 8) {
     const assignedPhoneDigits = (complaint.assignedEngineerPhone || '').replace(/\D/g, '');

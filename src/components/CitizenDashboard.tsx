@@ -42,7 +42,6 @@ interface CitizenDashboardProps {
   complaints: CitizenComplaint[];
   waterBodies: WaterBody[];
   onOpenLodgeModal: () => void;
-  onOpenDirectoryModal: () => void;
   currentUser?: { name: string; phone: string } | null;
   isLoggedIn?: boolean;
   onOpenLoginModal?: () => void;
@@ -52,7 +51,6 @@ export const CitizenDashboard: React.FC<CitizenDashboardProps> = ({
   complaints,
   waterBodies,
   onOpenLodgeModal,
-  onOpenDirectoryModal,
   currentUser,
   isLoggedIn = false,
   onOpenLoginModal,
@@ -927,12 +925,6 @@ export const CitizenDashboard: React.FC<CitizenDashboardProps> = ({
                     <MapPin className="w-3.5 h-3.5 text-[#0077B6]" />
                     <span>{tr('Focus on Map Below 📍', 'नीचे मानचित्र पर देखें 📍', 'క్రింది మ్యాప్‌లో చూడండి 📍')}</span>
                   </button>
-                  <button
-                    onClick={onOpenDirectoryModal}
-                    className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-2xs"
-                  >
-                    {tr('Official Directory', 'अधिकारी डायरेक्टरी', 'అధికారుల డైరెక్టరీ')}
-                  </button>
                 </div>
               </div>
 
@@ -1454,12 +1446,6 @@ export const CitizenDashboard: React.FC<CitizenDashboardProps> = ({
                     >
                       <ArrowLeft className="w-4 h-4" />
                       <span>{tr('Back to Grid', 'शिकायतों की सूची', 'గ్రిడ్‌కు తిరిగి వెళ్లండి')}</span>
-                    </button>
-                    <button
-                      onClick={onOpenDirectoryModal}
-                      className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 font-bold transition-colors cursor-pointer shadow-2xs"
-                    >
-                      {tr('Official Directory', 'अधिकारी डायरेक्टरी', 'అధికారుల డైరెక్టరీ')}
                     </button>
                     <button
                       onClick={() => handleScrollToMap(activeDossier)}

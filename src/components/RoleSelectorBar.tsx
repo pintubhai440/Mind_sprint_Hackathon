@@ -20,7 +20,6 @@ interface RoleSelectorBarProps {
   authenticatedRoles: Record<UserRoleType, boolean>;
   onLogoutRole: (role: UserRoleType) => void;
   onOpenLodgeModal: () => void;
-  onOpenDirectoryModal: () => void;
 }
 
 export const RoleSelectorBar: React.FC<RoleSelectorBarProps> = ({
@@ -29,7 +28,6 @@ export const RoleSelectorBar: React.FC<RoleSelectorBarProps> = ({
   authenticatedRoles,
   onLogoutRole,
   onOpenLodgeModal,
-  onOpenDirectoryModal,
 }) => {
   const roles = [
     {
@@ -126,15 +124,6 @@ export const RoleSelectorBar: React.FC<RoleSelectorBarProps> = ({
           >
             <AlertTriangle className="w-3.5 h-3.5" />
             <span>Lodge Complaint</span>
-          </button>
-
-          <button
-            onClick={onOpenDirectoryModal}
-            className="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer border border-slate-200"
-          >
-            <Phone className="w-3.5 h-3.5 text-[#0047ab]" />
-            <span className="hidden sm:inline">Officers Directory</span>
-            <span className="sm:hidden">Officers</span>
           </button>
 
           {currentRole !== 'overview' && currentRole !== 'user' && (

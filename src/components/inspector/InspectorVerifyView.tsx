@@ -29,6 +29,8 @@ interface InspectorVerifyViewProps {
   inspector?: SupabaseFieldInspectorRow;
   tasks: VerificationTaskItem[];
   activeTaskId?: string;
+  completedInitialCount?: number;
+  hasAssignedWorkerTasks?: boolean;
   onSelectTask: (taskId: string) => void;
   onVerifySignOff: (taskId: string, observations: string) => void;
   onRejectRepair: (taskId: string, reason: string) => void;
@@ -39,6 +41,8 @@ export const InspectorVerifyView: React.FC<InspectorVerifyViewProps> = ({
   inspector,
   tasks,
   activeTaskId,
+  completedInitialCount = 0,
+  hasAssignedWorkerTasks = false,
   onSelectTask,
   onVerifySignOff,
   onRejectRepair,
@@ -76,10 +80,18 @@ export const InspectorVerifyView: React.FC<InspectorVerifyViewProps> = ({
         </div>
         <div className="space-y-1.5">
           <h3 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
-            Ground Remediation In-Progress
+            {hasAssignedWorkerTasks
+              ? 'Ground Remediation In-Progress'
+              : completedInitialCount > 0
+              ? 'Awaiting Nodal Worker Allocation'
+              : 'No Post-Repair Verifications Queued'}
           </h3>
           <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
-            No work orders are currently awaiting post-repair sign-off.
+            {hasAssignedWorkerTasks
+              ? 'No work orders are currently awaiting post-repair sign-off.'
+              : completedInitialCount > 0
+              ? 'Your initial field inspection report is submitted. Waiting for the District Nodal Officer to assign an Action Worker and for remediation proof to be uploaded.'
+              : 'No work orders are currently awaiting post-repair sign-off.'}
           </p>
         </div>
 
@@ -95,9 +107,21 @@ export const InspectorVerifyView: React.FC<InspectorVerifyViewProps> = ({
           <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono text-blue-800 pt-1 border-t border-blue-200/60">
             <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold">1. Nodal Assigned ✓</span>
             <span>➔</span>
-            <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold">2. Initial Check Done ✓</span>
+            <span className={`px-2.5 py-1 rounded-lg border font-bold ${
+              completedInitialCount > 0 || hasAssignedWorkerTasks
+                ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                : 'bg-slate-100 text-slate-600 border-slate-300'
+            }`}>
+              2. Initial Check {completedInitialCount > 0 || hasAssignedWorkerTasks ? 'Done ✓' : 'Pending'}
+            </span>
             <span>➔</span>
-            <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 font-bold animate-pulse">3. Worker Action Active ⚙</span>
+            <span className={`px-2.5 py-1 rounded-lg border font-bold ${
+              hasAssignedWorkerTasks
+                ? 'bg-amber-100 text-amber-900 border-amber-300 animate-pulse'
+                : 'bg-slate-100 text-slate-600 border-slate-300'
+            }`}>
+              {hasAssignedWorkerTasks ? '3. Worker Action Active ⚙' : '3. Awaiting Worker Dispatch'}
+            </span>
             <span>➔</span>
             <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-300 font-semibold">4. Re-Verification (Here)</span>
           </div>

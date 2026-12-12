@@ -265,8 +265,8 @@ ORDER BY pending_cases DESC;
 -- 3. Update complaint when Inspector is assigned:
 UPDATE complaints
 SET 
-    assigned_inspector = 'Sri K. Rama Krishna',
-    assigned_inspector_phone = '+91 94401 22334',
+    assigned_inspector = 'Ravi Teja Naidu',
+    assigned_inspector_phone = '+91 90000 10001',
     assigned_inspector_at = NOW(),
     status = 'INSPECTOR_ASSIGNED'
 WHERE id = 'CMP-AP-2026-403';

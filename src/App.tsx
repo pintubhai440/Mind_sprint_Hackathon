@@ -30,7 +30,6 @@ import { InspectorDashboard } from './components/InspectorDashboard';
 import { EngineerDashboard } from './components/EngineerDashboard';
 import { AdminDashboard } from './components/AdminDashboard';
 import { LodgeComplaintModal } from './components/LodgeComplaintModal';
-import { OfficerDirectoryModal } from './components/OfficerDirectoryModal';
 import { AuthModal } from './components/AuthModal';
 import { SupabaseSyncModal } from './components/SupabaseSyncModal';
 import { SubmissionDossierModal } from './components/SubmissionDossierModal';
@@ -42,7 +41,7 @@ import {
   subscribeToComplaints 
 } from './lib/supabase';
 import { useLanguage } from './context/LanguageContext';
-import { Droplets, Phone, AlertTriangle, ShieldCheck, Globe, Menu, Layers, Database, ArrowLeft } from 'lucide-react';
+import { Droplets, AlertTriangle, ShieldCheck, Globe, Menu, Layers, Database, ArrowLeft } from 'lucide-react';
 
 export default function App() {
   const { t, language } = useLanguage();
@@ -156,7 +155,6 @@ export default function App() {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [pendingAuthRole, setPendingAuthRole] = useState<UserRoleType>('admin');
   const [isLodgeModalOpen, setIsLodgeModalOpen] = useState(false);
-  const [isDirectoryModalOpen, setIsDirectoryModalOpen] = useState(false);
 
   // Sync to local storage
   useEffect(() => {
@@ -550,17 +548,20 @@ export default function App() {
     complaintId: string,
     engineerName: string,
     engineerPhone: string,
-    deadline: string
+    deadline: string,
+    engineerId?: string
   ) => {
     let targetComplaint: CitizenComplaint | null = null;
+    const nowIso = new Date().toISOString();
     setComplaints((prev) =>
       prev.map((c) => {
         if (c.id !== complaintId) return c;
         const workExec: EngineerWorkExecution = {
           id: `WRK-2026-${Math.floor(100 + Math.random() * 900)}`,
+          workerId: engineerId || c.assignedEngineerId || undefined,
           engineerName,
           engineerPhone,
-          assignedAt: new Date().toISOString().slice(0, 10),
+          assignedAt: nowIso,
           deadline,
           status: 'PENDING_ACCEPTANCE',
           beforePhotoUrl: c.photoUrl,
@@ -569,7 +570,9 @@ export default function App() {
           ...c,
           status: 'ACTION_ASSIGNED',
           assignedEngineer: engineerName,
+          assignedEngineerId: engineerId || c.assignedEngineerId,
           assignedEngineerPhone: engineerPhone,
+          assignedEngineerAt: nowIso,
           workExecution: workExec,
         };
         targetComplaint = updated;
@@ -581,9 +584,10 @@ export default function App() {
     }
   };
 
-  // 5. Engineer accepts task with Before Photo
+  // 5. Engineer accepts task (Stage 4: Worker Accepted)
   const handleAcceptTask = (complaintId: string, beforePhotoUrl: string) => {
     let targetComplaint: CitizenComplaint | null = null;
+    const nowIso = new Date().toISOString();
     setComplaints((prev) =>
       prev.map((c) => {
         if (c.id !== complaintId) return c;
@@ -594,12 +598,13 @@ export default function App() {
             id: c.workExecution?.id || `WE-${c.id.replace('CMP-AP-2026-', '')}`,
             engineerName: c.workExecution?.engineerName || c.assignedEngineer || 'Action Worker',
             engineerPhone: c.workExecution?.engineerPhone || c.assignedEngineerPhone || '',
-            assignedAt: c.workExecution?.assignedAt || c.assignedEngineerAt || new Date().toISOString(),
+            assignedAt: c.workExecution?.assignedAt || c.assignedEngineerAt || nowIso,
             deadline: c.workExecution?.deadline || 'Today, 6:00 PM',
             ...(c.workExecution || {}),
             status: 'ACCEPTED',
-            beforePhotoUrl,
-            startedAt: new Date().toISOString().slice(0, 10),
+            beforePhotoUrl: beforePhotoUrl || c.workExecution?.beforePhotoUrl,
+            acceptedAt: nowIso,
+            startedAt: nowIso,
             workSummary: c.workExecution?.workSummary || `Active on-site remediation commenced for ${c.locationLandmark}`,
           },
         };
@@ -646,9 +651,15 @@ export default function App() {
     }
   };
 
-  // 7. Engineer completes work with After Photo
-  const handleCompleteTask = (complaintId: string, afterPhotoUrl: string, workSummary: string) => {
+  // 7. Engineer completes work with Before & After Photos (Stage 5: Work Done Proof)
+  const handleCompleteTask = (
+    complaintId: string,
+    afterPhotoUrl: string,
+    workSummary: string,
+    beforePhotoUrl?: string
+  ) => {
     let targetComplaint: CitizenComplaint | null = null;
+    const nowIso = new Date().toISOString();
     setComplaints((prev) =>
       prev.map((c) => {
         if (c.id !== complaintId) return c;
@@ -659,13 +670,14 @@ export default function App() {
             id: c.workExecution?.id || `WE-${c.id.replace('CMP-AP-2026-', '')}`,
             engineerName: c.workExecution?.engineerName || c.assignedEngineer || 'Action Worker',
             engineerPhone: c.workExecution?.engineerPhone || c.assignedEngineerPhone || '',
-            assignedAt: c.workExecution?.assignedAt || c.assignedEngineerAt || new Date().toISOString(),
+            assignedAt: c.workExecution?.assignedAt || c.assignedEngineerAt || nowIso,
             deadline: c.workExecution?.deadline || 'Completed',
             ...(c.workExecution || {}),
             status: 'COMPLETED',
+            beforePhotoUrl: beforePhotoUrl || c.workExecution?.beforePhotoUrl,
             afterPhotoUrl,
             workSummary,
-            completedAt: new Date().toISOString().slice(0, 10),
+            completedAt: nowIso,
           },
         };
         targetComplaint = updated;
@@ -677,7 +689,7 @@ export default function App() {
     }
   };
 
-  // 8. Inspector performs post-work site verification
+  // 8. Inspector performs post-work site verification & closes docket (Stage 6)
   const handleSubmitPostWorkVerification = (
     complaintId: string,
     isSatisfactory: boolean,
@@ -685,6 +697,7 @@ export default function App() {
     remarks: string
   ) => {
     let targetComplaint: CitizenComplaint | null = null;
+    const nowIso = new Date().toISOString();
     setComplaints((prev) =>
       prev.map((c) => {
         if (c.id !== complaintId) return c;
@@ -693,7 +706,7 @@ export default function App() {
           ? {
               ...c.inspectionReport,
               postWorkVerification: {
-                verifiedAt: new Date().toISOString().slice(0, 10),
+                verifiedAt: nowIso,
                 isSatisfactory,
                 verificationPhotoUrl: photoUrl,
                 remarks,
@@ -704,6 +717,7 @@ export default function App() {
         const updated: CitizenComplaint = {
           ...c,
           status: isSatisfactory ? 'RESOLVED' : 'WORKER_IN_PROGRESS',
+          resolvedAt: isSatisfactory ? nowIso : c.resolvedAt,
           inspectionReport: updatedReport,
         };
         targetComplaint = updated;
@@ -820,7 +834,6 @@ export default function App() {
             complaints={complaints}
             onSelectRole={handleSelectRole}
             onOpenLodgeModal={() => setIsLodgeModalOpen(true)}
-            onOpenDirectoryModal={() => setIsDirectoryModalOpen(true)}
           />
         )}
 
@@ -833,7 +846,6 @@ export default function App() {
             isLoggedIn={isLoggedIn}
             onOpenLoginModal={() => setIsOtpModalOpen(true)}
             onOpenLodgeModal={() => setIsLodgeModalOpen(true)}
-            onOpenDirectoryModal={() => setIsDirectoryModalOpen(true)}
           />
         )}
 
@@ -843,7 +855,6 @@ export default function App() {
             waterBodies={waterBodies}
             complaints={complaints}
             officers={officers}
-            onOpenDirectoryModal={() => setIsDirectoryModalOpen(true)}
             onOpenLodgeModal={() => setIsLodgeModalOpen(true)}
             onOpenDrawer={() => setIsDrawerOpen(true)}
             onUpdateComplaint={handleUpdateComplaint}
@@ -935,16 +946,6 @@ export default function App() {
                 </p>
               </div>
             </div>
-
-            {currentRole !== 'overview' && (
-              <button
-                onClick={() => setIsDirectoryModalOpen(true)}
-                className="bg-white/10 hover:bg-white/20 text-white px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border border-white/15"
-              >
-                <Phone className="w-3.5 h-3.5 text-amber-300" />
-                <span>{t('verifiedOfficerContacts')}</span>
-              </button>
-            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 border-t border-blue-900/60 pt-3">
@@ -974,13 +975,6 @@ export default function App() {
         onLoginSuccess={handleOtpLoginSuccess}
       />
 
-      {/* Officer Directory Modal */}
-      <OfficerDirectoryModal
-        isOpen={isDirectoryModalOpen}
-        onClose={() => setIsDirectoryModalOpen(false)}
-        officers={officers}
-      />
-
       {/* Slide-out Navigation Drawer (Hamburger Menu) */}
       <NirikshanSlideDrawer
         isOpen={isDrawerOpen}
@@ -992,7 +986,6 @@ export default function App() {
         govtSession={govtSession}
         onGovtLogout={handleGovtLogout}
         onOpenLodgeModal={() => setIsLodgeModalOpen(true)}
-        onOpenDirectoryModal={() => setIsDirectoryModalOpen(true)}
         selectedNodalDistrict={selectedNodalDistrict}
         onSelectNodalDistrict={setSelectedNodalDistrict}
         isLoggedIn={isLoggedIn}

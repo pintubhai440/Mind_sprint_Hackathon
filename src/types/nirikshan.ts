@@ -122,6 +122,7 @@ export interface CitizenComplaint {
 
 export interface InspectorReport {
   id: string;
+  inspectorId?: string;
   inspectorName: string;
   inspectorPhone: string;
   inspectedAt: string;
@@ -150,6 +151,7 @@ export interface InspectorReport {
 
 export interface EngineerWorkExecution {
   id: string;
+  workerId?: string;
   engineerName: string;
   engineerPhone: string;
   assignedAt: string;

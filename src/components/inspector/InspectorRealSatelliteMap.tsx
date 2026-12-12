@@ -96,57 +96,7 @@ export const InspectorRealSatelliteMap: React.FC<InspectorRealSatelliteMapProps>
       complaintId?: string;
     }> = [];
 
-    // Water bodies strictly matching this district
-    const districtWaterBodies = waterBodies.filter((w) =>
-      isDistrictMatch(w.district, targetDistrict)
-    );
-
-    if (districtWaterBodies.length > 0) {
-      districtWaterBodies.forEach((w, idx) => {
-        const isCritical = w.statusColor === 'red' || w.wasteLevel === 'Heavy';
-        list.push({
-          id: w.id || `WB-${targetDistrict}-${idx}`,
-          name: w.name,
-          type: w.type || 'Traditional Tank / Cheruvu',
-          status: isCritical ? 'Critical' : 'Routine',
-          lat: w.coordinates?.lat || currentDistrictBoundary.center[0] + Math.sin(idx + 1) * 0.05,
-          lng: w.coordinates?.lng || currentDistrictBoundary.center[1] + Math.cos(idx + 1) * 0.05,
-          assetCode: `AP-${targetDistrict.slice(0, 3).toUpperCase()}-AST-${w.id.replace(/\D/g, '') || idx + 101}`,
-          parcelNo: `R.S. No. ${89 + idx}/2 (${w.village || w.mandal || targetDistrict})`,
-          source: 'water_body',
-          ayacutHa: Math.round(w.bhuvanWbis?.waterSpreadAreaHa || 240),
-          description: w.description || `Public Hydrological Asset in ${targetDistrict} District`,
-          photoUrl: w.imageUrl,
-        });
-      });
-    } else {
-      // Calibrated local assets strictly within this district's boundary
-      const localMandals = [
-        `${targetDistrict} Central Sector`,
-        `${inspector?.mandal || 'North'} Mandal Basin`,
-        `${targetDistrict} West Check Dam`,
-        `${targetDistrict} Minor Irrigation Weir`
-      ];
-
-      localMandals.forEach((name, idx) => {
-        list.push({
-          id: `WB-${targetDistrict.slice(0, 3)}-${idx + 1}`,
-          name: `${name} (${targetDistrict})`,
-          type: 'Traditional Tank / Cheruvu',
-          status: idx === 0 ? 'Critical' : 'Routine',
-          lat: currentDistrictBoundary.center[0] + (Math.sin(idx * 1.5) * 0.04),
-          lng: currentDistrictBoundary.center[1] + (Math.cos(idx * 1.5) * 0.04),
-          assetCode: `AP-${targetDistrict.slice(0, 3).toUpperCase()}-AST-${idx + 101}`,
-          parcelNo: `R.S. No. ${102 + idx}/1 (${targetDistrict})`,
-          source: 'water_body',
-          ayacutHa: 280,
-          description: `Authoritative water body under ${targetDistrict} District minor irrigation surveillance`,
-          photoUrl: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=600&q=80',
-        });
-      });
-    }
-
-    // Citizen complaints strictly matching this district
+    // 1. Live Citizen complaints strictly matching this district (shown first)
     const districtComplaints = complaints.filter((c) =>
       isDistrictMatch(c.district, targetDistrict)
     );
@@ -172,6 +122,56 @@ export const InspectorRealSatelliteMap: React.FC<InspectorRealSatelliteMapProps>
         complaintId: c.id,
       });
     });
+
+    // 2. Water bodies strictly matching this district
+    const districtWaterBodies = waterBodies.filter((w) =>
+      isDistrictMatch(w.district, targetDistrict)
+    );
+
+    if (districtWaterBodies.length > 0) {
+      districtWaterBodies.forEach((w, idx) => {
+        const isCritical = w.statusColor === 'red' || w.wasteLevel === 'Heavy';
+        list.push({
+          id: w.id || `WB-${targetDistrict}-${idx}`,
+          name: w.name,
+          type: w.type || 'Traditional Tank / Cheruvu',
+          status: isCritical ? 'Critical' : 'Routine',
+          lat: w.coordinates?.lat || currentDistrictBoundary.center[0] + Math.sin(idx + 1) * 0.05,
+          lng: w.coordinates?.lng || currentDistrictBoundary.center[1] + Math.cos(idx + 1) * 0.05,
+          assetCode: `AP-${targetDistrict.slice(0, 3).toUpperCase()}-AST-${w.id.replace(/\D/g, '') || idx + 101}`,
+          parcelNo: `R.S. No. ${89 + idx}/2 (${w.village || w.mandal || targetDistrict})`,
+          source: 'water_body',
+          ayacutHa: Math.round(w.bhuvanWbis?.waterSpreadAreaHa || 240),
+          description: w.description || `Public Hydrological Asset in ${targetDistrict} District`,
+          photoUrl: w.imageUrl,
+        });
+      });
+    } else if (districtComplaints.length === 0) {
+      // Calibrated local assets strictly within this district's boundary when no real water bodies or complaints exist
+      const localMandals = [
+        `${targetDistrict} Central Sector`,
+        `${inspector?.mandal || 'North'} Mandal Basin`,
+        `${targetDistrict} West Check Dam`,
+        `${targetDistrict} Minor Irrigation Weir`
+      ];
+
+      localMandals.forEach((name, idx) => {
+        list.push({
+          id: `WB-${targetDistrict.slice(0, 3)}-${idx + 1}`,
+          name: `${name} (${targetDistrict})`,
+          type: 'Traditional Tank / Cheruvu',
+          status: 'Routine',
+          lat: currentDistrictBoundary.center[0] + (Math.sin(idx * 1.5) * 0.04),
+          lng: currentDistrictBoundary.center[1] + (Math.cos(idx * 1.5) * 0.04),
+          assetCode: `AP-${targetDistrict.slice(0, 3).toUpperCase()}-AST-${idx + 101}`,
+          parcelNo: `R.S. No. ${102 + idx}/1 (${targetDistrict})`,
+          source: 'water_body',
+          ayacutHa: 280,
+          description: `Authoritative water body under ${targetDistrict} District minor irrigation surveillance`,
+          photoUrl: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=600&q=80',
+        });
+      });
+    }
 
     return list;
   }, [waterBodies, complaints, currentDistrictBoundary, inspector]);
