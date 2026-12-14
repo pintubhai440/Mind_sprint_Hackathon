@@ -153,17 +153,17 @@ function formatShortDate(isoDate: string): string {
 function getStatusBadgeClass(status: WorkerTaskStatus): string {
   switch (status) {
     case 'Pending':
-      return 'bg-amber-50 text-amber-700 border border-amber-200';
+      return 'bg-amber-50 text-amber-800 border border-amber-200/90';
     case 'Accepted':
-      return 'bg-[#EEF0FF] text-[#03045E] border border-[#C7CCF0]';
+      return 'bg-emerald-50 text-emerald-800 border border-emerald-200/90';
     case 'Due':
-      return 'bg-orange-50 text-orange-700 border border-orange-200';
+      return 'bg-orange-50 text-orange-800 border border-orange-200/90';
     case 'Under Verification':
-      return 'bg-sky-50 text-[#0077B6] border border-sky-200';
+      return 'bg-sky-50 text-[#0077B6] border border-sky-200/90';
     case 'Completed':
-      return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+      return 'bg-[#CAF0F8]/70 text-[#03045E] border border-[#00B4D8]/40';
     case 'Declined':
-      return 'bg-rose-50 text-rose-700 border border-rose-200';
+      return 'bg-rose-50 text-rose-700 border border-rose-200/90';
   }
 }
 
@@ -1089,69 +1089,86 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
   // ---------------------------------------------------------------------------
   return (
     <div className="w-full font-['Plus_Jakarta_Sans',sans-serif] text-slate-800 space-y-6 pb-10">
-      {/* Compact Worker Sub-Header Strip (Clean, single-row, zero clutter) */}
-      <div className="bg-white border border-slate-200 rounded-xl px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-full bg-[#EEF0FF] text-[#03045E] border border-[#C7CCF0] flex items-center justify-center text-xs font-bold shrink-0">
-            {workerInitials}
-          </div>
-          <div className="min-w-0">
-            <div className="text-sm font-semibold text-slate-900 truncate">
-              {workerName}{' '}
-              <span className="text-slate-400 font-normal">
-                &mdash; {selectedWorker.district} · {selectedWorker.worker_id}
-              </span>
+      {/* Executive Hydro-Marine Worker Header Banner (Matches Nir-ikshan Website Theme) */}
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#03045E] via-[#023E8A] to-[#0077B6] text-white px-5 sm:px-6 py-4 shadow-md shadow-blue-950/15">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-12 -top-12 w-56 h-56 rounded-full bg-[#00B4D8]/20 blur-2xl"
+        />
+        <div className="relative flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-2xl bg-white/15 border border-sky-200/35 text-white flex items-center justify-center text-sm font-bold shrink-0 shadow-xs backdrop-blur-xs">
+              {workerInitials}
+            </div>
+            <div className="min-w-0">
+              <div className="text-base sm:text-lg font-bold tracking-tight text-white truncate">
+                {workerName}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#CAF0F8] mt-0.5">
+                <span>Action Worker Workspace</span>
+                <span aria-hidden="true">&middot;</span>
+                <span>{selectedWorker.district}</span>
+                <span aria-hidden="true">&middot;</span>
+                <span className="font-mono tabular-nums">{selectedWorker.worker_id}</span>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => handleToggleSpeech(summarySpeechText)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-              isSpeaking
-                ? 'bg-[#03045E] text-white border-[#03045E]'
-                : 'bg-slate-50 hover:bg-[#EEF0FF] text-slate-700 hover:text-[#03045E] border-slate-200'
-            }`}
-          >
-            {isSpeaking ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-            <span>{isSpeaking ? 'Stop Voice' : 'Listen to Tasks'}</span>
-          </button>
-
-          {onLogout && (
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
-              onClick={() => {
-                stopBrowserSpeech();
-                onLogout();
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-700 hover:border-rose-200 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+              onClick={() => handleToggleSpeech(summarySpeechText)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                isSpeaking
+                  ? 'bg-[#00B4D8] text-[#03045E] border-[#CAF0F8] shadow-sm'
+                  : 'bg-white/12 hover:bg-white/22 text-white border-white/25 backdrop-blur-xs'
+              }`}
             >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Sign Out</span>
+              {isSpeaking ? (
+                <VolumeX className="w-3.5 h-3.5" />
+              ) : (
+                <Volume2 className="w-3.5 h-3.5 text-[#CAF0F8]" />
+              )}
+              <span>{isSpeaking ? 'Stop Voice' : 'Listen to Tasks'}</span>
             </button>
-          )}
+
+            {onLogout && (
+              <button
+                type="button"
+                onClick={() => {
+                  stopBrowserSpeech();
+                  onLogout();
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-300/35 bg-rose-500/20 hover:bg-rose-500/35 text-rose-50 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Sign Out</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
       {/* Main 2-Column Organized Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* LEFT COLUMN (7 cols): TASK ASSIGNED */}
-        <section className="lg:col-span-7 bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden flex flex-col">
-          {/* Top Bar: Clean "Task Assigned" Tab + Status Dropdown */}
-          <div className="border-b border-slate-200 px-4 sm:px-5 pt-3 pb-3 sm:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <section className="lg:col-span-7 bg-white border border-sky-200/80 rounded-2xl shadow-sm overflow-hidden flex flex-col">
+          {/* Top Bar: Hydro Ice Header + Status Dropdown */}
+          <div className="bg-gradient-to-r from-[#EEF7FF] via-[#F7FBFF] to-white border-b border-sky-100 px-4 sm:px-5 pt-3 pb-3 sm:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center">
-              <div className="px-1 py-2.5 text-sm font-semibold border-b-2 border-[#03045E] text-[#03045E] inline-flex items-center gap-2">
+              <div className="px-1 py-2.5 text-sm font-bold border-b-2 border-[#0077B6] text-[#03045E] inline-flex items-center gap-2">
                 <span>Task Assigned</span>
-                <span className="text-[11px] font-semibold font-mono tabular-nums px-2 py-0.5 rounded-full bg-[#EEF0FF] text-[#03045E]">
-                  {filteredTasks.length}
+                <span className="text-xs font-semibold font-mono tabular-nums text-[#0077B6]">
+                  &middot; {filteredTasks.length}
                 </span>
               </div>
             </div>
 
             <div className="flex items-center gap-2 sm:pb-2.5">
-              <label htmlFor="worker-status-filter" className="text-xs font-medium text-slate-500">
+              <label
+                htmlFor="worker-status-filter"
+                className="text-xs font-semibold text-[#03045E]/75"
+              >
                 Status:
               </label>
               <div className="relative">
@@ -1159,7 +1176,7 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                   id="worker-status-filter"
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value as StatusFilterOption)}
-                  className="appearance-none bg-slate-50 border border-slate-200 text-slate-700 text-xs sm:text-sm font-medium rounded-lg pl-3 pr-8 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#03045E]/15 focus:border-[#03045E] cursor-pointer transition-colors"
+                  className="appearance-none bg-white border border-sky-200 hover:border-[#0077B6] text-[#03045E] text-xs sm:text-sm font-medium rounded-xl pl-3 pr-8 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#0077B6]/20 focus:border-[#0077B6] cursor-pointer transition-colors shadow-2xs"
                 >
                   <option value="All">All</option>
                   <option value="Pending">Pending</option>
@@ -1169,29 +1186,29 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                   <option value="Completed">Completed</option>
                   <option value="Declined">Declined</option>
                 </select>
-                <ChevronDown className="w-4 h-4 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
+                <ChevronDown className="w-4 h-4 text-[#0077B6] pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
               </div>
             </div>
           </div>
 
           {/* Task List */}
-          <div className="divide-y divide-slate-100 min-h-[380px]">
+          <div className="divide-y divide-sky-100/80 min-h-[380px]">
             {filteredTasks.length === 0 ? (
               allTasks.length === 0 ? (
-                <div className="py-16 px-6 text-center space-y-2">
-                  <div className="w-10 h-10 rounded-full bg-[#EEF0FF] text-[#03045E] flex items-center justify-center mx-auto">
+                <div className="py-16 px-6 text-center space-y-2.5">
+                  <div className="w-11 h-11 rounded-2xl bg-[#E0F4FC] text-[#0077B6] flex items-center justify-center mx-auto border border-sky-200/70">
                     <ShieldCheck className="w-5 h-5" />
                   </div>
-                  <p className="text-sm font-medium text-slate-700">No tasks assigned yet</p>
-                  <p className="text-xs text-slate-400 max-w-sm mx-auto leading-relaxed">
+                  <p className="text-sm font-semibold text-[#03045E]">No tasks assigned yet</p>
+                  <p className="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
                     Work orders assigned to {workerName} ({selectedWorker.worker_id}) in{' '}
                     {selectedWorker.district} will appear here automatically.
                   </p>
                 </div>
               ) : (
                 <div className="py-16 px-6 text-center space-y-2">
-                  <p className="text-sm font-medium text-slate-600">No tasks found</p>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-sm font-semibold text-[#03045E]">No tasks found</p>
+                  <p className="text-xs text-slate-500">
                     Try selecting a different status from the filter above.
                   </p>
                 </div>
@@ -1206,30 +1223,32 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                     key={task.id}
                     type="button"
                     onClick={() => openTaskModal(task.id, 'details')}
-                    className="w-full text-left px-4 sm:px-5 py-4 hover:bg-slate-50/90 active:bg-slate-100/70 transition-colors flex items-center justify-between gap-4 group cursor-pointer focus:outline-none focus-visible:bg-[#EEF0FF]/30"
+                    className="w-full text-left px-4 sm:px-5 py-4 hover:bg-[#F0F9FF]/75 active:bg-[#E6F4FC]/80 transition-colors flex items-center justify-between gap-4 group cursor-pointer focus:outline-none focus-visible:bg-[#EEF7FF]"
                   >
                     <div className="min-w-0 flex-1">
                       <div
-                        className={`text-sm font-medium truncate transition-colors ${
+                        className={`text-sm font-semibold truncate transition-colors ${
                           isDeclined
                             ? 'text-slate-400 line-through'
-                            : 'text-slate-900 group-hover:text-[#03045E]'
+                            : 'text-slate-900 group-hover:text-[#0077B6]'
                         }`}
                       >
                         {task.title}
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-500">
-                        <span className="inline-flex items-center gap-1 tabular-nums">
-                          <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                        <span className="inline-flex items-center gap-1 tabular-nums text-[#03045E]/80 font-medium">
+                          <Calendar className="w-3.5 h-3.5 text-[#0077B6]" />
                           <span>Due {task.dueDateDisplay}</span>
                         </span>
-                        <span className="hidden sm:inline text-slate-300">&bull;</span>
-                        <span className="truncate max-w-[200px] sm:max-w-[240px] text-slate-400">
+                        <span className="hidden sm:inline text-sky-300" aria-hidden="true">
+                          &middot;
+                        </span>
+                        <span className="truncate max-w-[200px] sm:max-w-[240px] text-slate-500">
                           {task.locationLabel}
                         </span>
                         {proofCount > 0 && (
-                          <span className="text-[11px] text-slate-400 tabular-nums">
-                            &bull; {proofCount}/2 photos
+                          <span className="text-[11px] font-medium text-[#0077B6] tabular-nums">
+                            &middot; {proofCount}/2 photos
                           </span>
                         )}
                       </div>
@@ -1237,13 +1256,13 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
 
                     <div className="flex items-center gap-2.5 shrink-0">
                       <span
-                        className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full whitespace-nowrap ${getStatusBadgeClass(
+                        className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg whitespace-nowrap ${getStatusBadgeClass(
                           task.status
                         )}`}
                       >
                         {task.status}
                       </span>
-                      <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-slate-500 transition-colors" />
+                      <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-[#0077B6] transition-colors" />
                     </div>
                   </button>
                 );
@@ -1251,140 +1270,145 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
             )}
           </div>
 
-          {/* Subtle List Footer */}
-          <div className="bg-slate-50/70 border-t border-slate-200 px-5 py-2.5 flex items-center justify-between text-xs text-slate-500">
+          {/* Hydro-tinted List Footer */}
+          <div className="bg-[#F4FAFF] border-t border-sky-100 px-5 py-2.5 flex items-center justify-between text-xs text-[#03045E]/75 font-medium">
             <span className="tabular-nums">
               Showing {filteredTasks.length} {filteredTasks.length === 1 ? 'task' : 'tasks'}
             </span>
-            <span>Click any task to accept, decline, or upload proof</span>
+            <span className="hidden sm:inline">
+              Click any task to accept, decline, or upload proof
+            </span>
           </div>
         </section>
 
-        {/* RIGHT COLUMN (5 cols): CALENDAR VIEW + MAP */}
+        {/* RIGHT COLUMN (5 cols): CALENDAR VIEW + MY WORK MAP */}
         <div className="lg:col-span-5 flex flex-col gap-6">
-          {/* Top Card: Calendar View */}
-          <section className="bg-white border border-slate-200 rounded-xl shadow-xs p-5">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-sm font-semibold text-slate-900">Calendar View</h2>
-              <div className="flex items-center gap-2">
+          {/* Top Card: Calendar View (Hydro-Marine Header Band) */}
+          <section className="bg-white border border-sky-200/80 rounded-2xl shadow-sm overflow-hidden">
+            <div className="bg-gradient-to-r from-[#03045E] to-[#0077B6] px-5 py-3.5 text-white flex items-center justify-between">
+              <h2 className="text-sm font-bold tracking-tight text-white">Calendar View</h2>
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => changeCalendarMonth(-1)}
                   aria-label="Previous month"
-                  className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
+                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
-                <span className="text-sm font-medium text-slate-700 min-w-[115px] text-center tabular-nums">
+                <span className="text-xs sm:text-sm font-semibold text-white min-w-[115px] text-center tabular-nums">
                   {calendarData.monthLabel}
                 </span>
                 <button
                   type="button"
                   onClick={() => changeCalendarMonth(1)}
                   aria-label="Next month"
-                  className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
+                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            {/* Day Headers */}
-            <div className="grid grid-cols-7 gap-1 text-center mb-1.5">
-              {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => (
-                <div key={d} className="text-[11px] font-medium text-slate-400 py-1">
-                  {d}
-                </div>
-              ))}
-            </div>
-
-            {/* Calendar Grid */}
-            <div className="grid grid-cols-7 gap-1">
-              {Array.from({ length: calendarData.startWeekday }).map((_, i) => (
-                <div key={`empty-${i}`} className="h-9" />
-              ))}
-
-              {Array.from({ length: calendarData.daysInMonth }).map((_, idx) => {
-                const day = idx + 1;
-                const mm = String(calendarMonth + 1).padStart(2, '0');
-                const dd = String(day).padStart(2, '0');
-                const isoDate = `${calendarYear}-${mm}-${dd}`;
-                const dayTasks = (calendarData.byDate[isoDate] || []).filter(
-                  (t) => t.status !== 'Declined'
-                );
-                const acceptedCountOnDay = dayTasks.filter(
-                  (t) => t.status === 'Accepted'
-                ).length;
-                const hasAcceptedReminder = acceptedCountOnDay > 0;
-                const isSelected = selectedDate === isoDate;
-                const isToday = isoDate === todayIso;
-
-                return (
-                  <button
-                    key={isoDate}
-                    type="button"
-                    onClick={() => setSelectedDate(isoDate)}
-                    title={
-                      hasAcceptedReminder
-                        ? `${acceptedCountOnDay} Accepted Work Reminder(s) on ${formatShortDate(isoDate)}`
-                        : dayTasks.length > 0
-                        ? `${dayTasks.length} task(s) on ${formatShortDate(isoDate)}`
-                        : undefined
-                    }
-                    className={`relative h-9 w-full rounded-lg text-xs font-medium flex flex-col items-center justify-center transition-colors cursor-pointer tabular-nums focus:outline-none ${
-                      isSelected
-                        ? 'bg-[#03045E] text-white shadow-xs'
-                        : hasAcceptedReminder
-                        ? 'bg-emerald-50 text-emerald-900 border border-emerald-300 font-semibold hover:bg-emerald-100/70'
-                        : isToday
-                        ? 'bg-[#EEF0FF] text-[#03045E] border border-[#C7CCF0] hover:bg-[#EEF0FF]/80'
-                        : 'text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    <span>{day}</span>
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full mt-0.5 ${
-                        hasAcceptedReminder
-                          ? isSelected
-                            ? 'bg-emerald-300'
-                            : 'bg-emerald-600'
-                          : dayTasks.length > 0
-                          ? isSelected
-                            ? 'bg-white'
-                            : 'bg-[#03045E]'
-                          : 'opacity-0'
-                      }`}
-                    />
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Compact Calendar Key */}
-            <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-500">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-600" />
-                <span>Accepted Reminder</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-[#03045E]" />
-                <span>Assigned Task</span>
-              </span>
-            </div>
-
-            {/* Selected Date Tasks Section */}
-            <div className="mt-4 pt-4 border-t border-slate-200">
-              <div className="flex items-center justify-between mb-2.5">
-                <h3 className="text-xs font-semibold text-slate-800">
-                  Tasks on {formatShortDate(selectedDate)}
-                </h3>
-                {tasksForSelectedDate.length > 0 && (
-                  <span className="text-[11px] font-medium text-[#03045E] bg-[#EEF0FF] px-2 py-0.5 rounded-full tabular-nums">
-                    {tasksForSelectedDate.length}{' '}
-                    {tasksForSelectedDate.length === 1 ? 'task' : 'tasks'}
-                  </span>
-                )}
+            <div className="p-5">
+              {/* Day Headers */}
+              <div className="grid grid-cols-7 gap-1 text-center mb-1.5">
+                {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => (
+                  <div key={d} className="text-[11px] font-semibold text-[#0077B6] py-1">
+                    {d}
+                  </div>
+                ))}
               </div>
+
+              {/* Calendar Grid */}
+              <div className="grid grid-cols-7 gap-1">
+                {Array.from({ length: calendarData.startWeekday }).map((_, i) => (
+                  <div key={`empty-${i}`} className="h-9" />
+                ))}
+
+                {Array.from({ length: calendarData.daysInMonth }).map((_, idx) => {
+                  const day = idx + 1;
+                  const mm = String(calendarMonth + 1).padStart(2, '0');
+                  const dd = String(day).padStart(2, '0');
+                  const isoDate = `${calendarYear}-${mm}-${dd}`;
+                  const dayTasks = (calendarData.byDate[isoDate] || []).filter(
+                    (t) => t.status !== 'Declined'
+                  );
+                  const acceptedCountOnDay = dayTasks.filter(
+                    (t) => t.status === 'Accepted'
+                  ).length;
+                  const hasAcceptedReminder = acceptedCountOnDay > 0;
+                  const isSelected = selectedDate === isoDate;
+                  const isToday = isoDate === todayIso;
+
+                  return (
+                    <button
+                      key={isoDate}
+                      type="button"
+                      onClick={() => setSelectedDate(isoDate)}
+                      title={
+                        hasAcceptedReminder
+                          ? `${acceptedCountOnDay} Accepted Work Reminder(s) on ${formatShortDate(isoDate)}`
+                          : dayTasks.length > 0
+                          ? `${dayTasks.length} task(s) on ${formatShortDate(isoDate)}`
+                          : undefined
+                      }
+                      className={`relative h-9 w-full rounded-xl text-xs font-medium flex flex-col items-center justify-center transition-all cursor-pointer tabular-nums focus:outline-none ${
+                        isSelected
+                          ? 'bg-gradient-to-br from-[#03045E] to-[#0077B6] text-white shadow-sm font-semibold'
+                          : hasAcceptedReminder
+                          ? 'bg-emerald-50 text-emerald-900 border border-emerald-300 font-semibold hover:bg-emerald-100/75'
+                          : dayTasks.length > 0
+                          ? 'bg-[#EAF6FC] text-[#03045E] border border-sky-200 font-semibold hover:bg-[#DCF0FA]'
+                          : isToday
+                          ? 'bg-[#CAF0F8]/60 text-[#03045E] border border-[#00B4D8]/50 font-semibold'
+                          : 'text-slate-700 hover:bg-[#F0F9FF]'
+                      }`}
+                    >
+                      <span>{day}</span>
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full mt-0.5 ${
+                          hasAcceptedReminder
+                            ? isSelected
+                              ? 'bg-emerald-300'
+                              : 'bg-emerald-600'
+                            : dayTasks.length > 0
+                            ? isSelected
+                              ? 'bg-[#CAF0F8]'
+                              : 'bg-[#0077B6]'
+                            : 'opacity-0'
+                        }`}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Compact Calendar Key */}
+              <div className="mt-3 flex items-center justify-between text-[11px] font-medium text-slate-600">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-emerald-600" />
+                  <span>Accepted Reminder</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-[#0077B6]" />
+                  <span>Assigned Work</span>
+                </span>
+              </div>
+
+              {/* Selected Date Tasks Section */}
+              <div className="mt-4 pt-4 border-t border-sky-100">
+                <div className="flex items-center justify-between mb-2.5">
+                  <h3 className="text-xs font-bold text-[#03045E]">
+                    Tasks on {formatShortDate(selectedDate)}
+                  </h3>
+                  {tasksForSelectedDate.length > 0 && (
+                    <span className="text-[11px] font-semibold text-[#0077B6] tabular-nums">
+                      {tasksForSelectedDate.length}{' '}
+                      {tasksForSelectedDate.length === 1 ? 'task' : 'tasks'}
+                    </span>
+                  )}
+                </div>
 
               {tasksForSelectedDate.length > 0 ? (
                 <div className="space-y-2">
@@ -1399,63 +1423,63 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                           setPinnedTaskId(t.id);
                           openTaskModal(t.id, 'details');
                         }}
-                        className={`w-full text-left p-2.5 rounded-lg border transition-colors flex items-center justify-between gap-2.5 group cursor-pointer focus:outline-none ${
+                        className={`w-full text-left p-2.5 rounded-xl border transition-colors flex items-center justify-between gap-2.5 group cursor-pointer focus:outline-none ${
                           isAccepted
-                            ? 'border-emerald-200 bg-emerald-50/45 hover:bg-emerald-50 hover:border-emerald-300'
-                            : 'border-slate-200 bg-slate-50/60 hover:bg-[#EEF0FF]/30 hover:border-[#C7CCF0]'
+                            ? 'border-emerald-200 bg-emerald-50/55 hover:bg-emerald-50 hover:border-emerald-300'
+                            : 'border-sky-200/75 bg-[#F7FBFF] hover:bg-[#EDF7FE] hover:border-[#0077B6]/40'
                         }`}
                       >
                         <div className="min-w-0 flex-1">
                           <div
-                            className={`text-xs font-medium truncate transition-colors ${
+                            className={`text-xs font-semibold truncate transition-colors ${
                               isDeclined
                                 ? 'text-slate-400 line-through'
-                                : 'text-slate-800 group-hover:text-[#03045E]'
+                                : 'text-slate-900 group-hover:text-[#0077B6]'
                             }`}
                           >
                             {t.title}
                           </div>
                           <div className="mt-1 flex flex-wrap items-center gap-1.5">
                             {isAccepted && (
-                              <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                              <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800">
                                 <Bell className="w-2.5 h-2.5" />
                                 <span>Reminder</span>
                               </span>
                             )}
                             <span
-                              className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full ${getStatusBadgeClass(
+                              className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md ${getStatusBadgeClass(
                                 t.status
                               )}`}
                             >
                               {t.status}
                             </span>
-                            <span className="text-[11px] text-slate-400 truncate">
+                            <span className="text-[11px] text-slate-500 truncate">
                               {t.locationLabel}
                             </span>
                           </div>
                         </div>
-                        <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-[#03045E] shrink-0 transition-colors" />
+                        <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-[#0077B6] shrink-0 transition-colors" />
                       </button>
                     );
                   })}
                 </div>
               ) : (
-                <div className="py-3.5 px-3 rounded-lg bg-slate-50 border border-dashed border-slate-200 text-center">
+                <div className="py-3.5 px-3 rounded-xl bg-[#F8FBFF] border border-dashed border-sky-200 text-center">
                   <p className="text-xs text-slate-400">No tasks scheduled for this date.</p>
                 </div>
               )}
             </div>
 
             {/* Accepted Work Calendar Reminders Strip */}
-            <div className="mt-4 pt-4 border-t border-slate-200">
+            <div className="mt-4 pt-4 border-t border-sky-100">
               <div className="flex items-center justify-between mb-2">
                 <div className="inline-flex items-center gap-1.5">
                   <BellRing className="w-3.5 h-3.5 text-emerald-600" />
-                  <h3 className="text-xs font-semibold text-slate-800">
+                  <h3 className="text-xs font-bold text-[#03045E]">
                     Accepted Work Reminders
                   </h3>
                 </div>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums">
+                <span className="text-xs font-semibold text-emerald-700 tabular-nums">
                   {acceptedReminders.length}
                 </span>
               </div>
@@ -1465,7 +1489,7 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                   {acceptedReminders.map((rem) => (
                     <div
                       key={rem.id}
-                      className="flex items-center justify-between gap-2 p-2 rounded-lg bg-emerald-50/50 border border-emerald-200/80"
+                      className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-emerald-50/55 border border-emerald-200"
                     >
                       <button
                         type="button"
@@ -1481,11 +1505,11 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                         }}
                         className="min-w-0 flex-1 text-left cursor-pointer group"
                       >
-                        <div className="text-xs font-medium text-slate-900 truncate group-hover:text-[#03045E]">
+                        <div className="text-xs font-semibold text-slate-900 truncate group-hover:text-[#0077B6]">
                           {rem.title}
                         </div>
                         <div className="text-[11px] text-emerald-700 font-medium tabular-nums">
-                          Reminder: Due {rem.dueDateDisplay}
+                          Reminder &middot; Due {rem.dueDateDisplay}
                         </div>
                       </button>
                       <button
@@ -1494,7 +1518,7 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                           setPinnedTaskId(rem.id);
                           showToast(`Highlighted "${rem.title}" on your map.`, 'success');
                         }}
-                        className="shrink-0 px-2 py-1 rounded-md bg-white border border-emerald-200 hover:bg-emerald-100/60 text-[11px] font-medium text-emerald-800 cursor-pointer transition-colors"
+                        className="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-600 hover:text-white text-[11px] font-semibold text-emerald-800 cursor-pointer transition-colors"
                       >
                         Highlight
                       </button>
@@ -1502,45 +1526,44 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                   ))}
                 </div>
               ) : (
-                <p className="text-[11px] text-slate-400">
+                <p className="text-[11px] text-slate-500">
                   Accept an assigned task to set an automatic Calendar reminder.
                 </p>
               )}
             </div>
+            </div>
           </section>
 
           {/* Bottom Card: Strict Worker-Only Highlighted Map */}
-          <section className="bg-white border border-slate-200 rounded-xl shadow-xs p-5">
-            <div className="flex items-center justify-between mb-3 gap-2">
+          <section className="bg-white border border-sky-200/80 rounded-2xl shadow-sm overflow-hidden">
+            <div className="bg-gradient-to-r from-[#EEF7FF] to-[#E3F4FC] border-b border-sky-100 px-5 py-3.5 flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-semibold text-slate-900">My Work Map</h2>
-                  <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-[#EEF0FF] text-[#03045E] border border-[#C7CCF0]">
-                    Only Your Sites
-                  </span>
-                </div>
+                <h2 className="text-sm font-bold text-[#03045E]">My Work Map</h2>
+                <p className="text-[11px] font-medium text-[#0077B6]">
+                  Only your assigned &amp; accepted work sites
+                </p>
               </div>
               <div className="flex items-center gap-2.5 shrink-0">
                 {pinnedTask && (
                   <button
                     type="button"
                     onClick={() => setPinnedTaskId(null)}
-                    className="text-xs font-medium text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+                    className="text-xs font-semibold text-[#0077B6] hover:text-[#03045E] transition-colors cursor-pointer"
                   >
-                    Show All Mine
+                    Show All
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => setShowFullMapModal(true)}
-                  className="text-xs font-medium text-[#03045E] hover:underline cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-[#03045E] hover:bg-[#0077B6] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
                 >
                   Expand Map
                 </button>
               </div>
             </div>
 
-            <div className="space-y-3">
+            <div className="p-5 space-y-3.5">
               <EngineerRealSatelliteMap
                 lat={pinnedTask ? pinnedTask.lat : workerDistrictCenter.lat}
                 lng={pinnedTask ? pinnedTask.lng : workerDistrictCenter.lng}
@@ -1556,15 +1579,15 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
               />
 
               {pinnedTask ? (
-                <div className="bg-white border border-[#C7CCF0] rounded-xl p-3.5">
+                <div className="bg-[#F6FAFF] border border-sky-200 rounded-xl p-3.5">
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="inline-block text-[11px] font-semibold uppercase tracking-wider text-[#03045E]">
+                    <span className="text-[11px] font-bold text-[#0077B6]">
                       Highlighted Work Location
                     </span>
                     <button
                       type="button"
                       onClick={() => openTaskModal(pinnedTask.id, 'details')}
-                      className="text-xs font-semibold text-[#03045E] hover:underline cursor-pointer"
+                      className="text-xs font-semibold text-[#03045E] hover:text-[#0077B6] cursor-pointer"
                     >
                       Open Task &rarr;
                     </button>
@@ -1575,13 +1598,13 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                   <p className="text-xs text-slate-600 mt-1 leading-relaxed">
                     {pinnedTask.address}
                   </p>
-                  <div className="mt-2 inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-md px-2 py-1 text-[11px] font-mono text-slate-600 tabular-nums">
+                  <div className="mt-2 inline-flex items-center gap-1.5 bg-white border border-sky-200 rounded-lg px-2.5 py-1 text-[11px] font-mono text-[#03045E] tabular-nums">
                     {pinnedTask.lat.toFixed(4)}° N, {pinnedTask.lng.toFixed(4)}° E
                   </div>
                 </div>
               ) : workerMapMarkers.length > 0 ? (
                 <div className="space-y-1.5">
-                  <div className="text-[11px] font-medium text-slate-500">
+                  <div className="text-[11px] font-semibold text-[#03045E]/75">
                     Your highlighted work locations ({workerMapMarkers.length}):
                   </div>
                   <div className="max-h-36 overflow-y-auto space-y-1.5 pr-0.5">
@@ -1590,7 +1613,7 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                         key={m.id}
                         type="button"
                         onClick={() => setPinnedTaskId(m.id)}
-                        className="w-full text-left px-3 py-2 rounded-lg border border-slate-200 bg-slate-50/70 hover:bg-[#EEF0FF]/40 hover:border-[#C7CCF0] transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                        className="w-full text-left px-3 py-2 rounded-xl border border-sky-200/80 bg-[#F7FBFF] hover:bg-[#EAF6FC] hover:border-[#0077B6]/40 transition-colors flex items-center justify-between gap-2 cursor-pointer"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <span
@@ -1599,14 +1622,14 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                                 ? 'bg-emerald-600'
                                 : m.status === 'Pending' || m.status === 'Due'
                                 ? 'bg-amber-500'
-                                : 'bg-sky-600'
+                                : 'bg-[#0077B6]'
                             }`}
                           />
                           <span className="text-xs font-medium text-slate-800 truncate">
                             {m.title}
                           </span>
                         </div>
-                        <span className="text-[10px] font-medium text-slate-500 shrink-0">
+                        <span className="text-[11px] font-semibold text-[#0077B6] shrink-0">
                           {m.status}
                         </span>
                       </button>
@@ -1614,8 +1637,8 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="py-2.5 px-3 rounded-lg bg-slate-50 border border-slate-200 text-center">
-                  <p className="text-xs text-slate-500">
+                <div className="py-2.5 px-3 rounded-xl bg-[#F7FBFF] border border-sky-200/75 text-center">
+                  <p className="text-xs text-slate-600">
                     Showing {selectedWorker.district} grid. Your assigned &amp; accepted work sites
                     will highlight here automatically.
                   </p>
@@ -1637,56 +1660,55 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
           onClick={closeTaskModal}
         >
           <div
-            className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden"
+            className="bg-white border border-sky-200 rounded-2xl shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Modal Header */}
-            <div className="px-5 pt-4 pb-0 border-b border-slate-200 shrink-0">
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-medium text-[#03045E] bg-[#EEF0FF] border border-[#C7CCF0] px-2.5 py-0.5 rounded-full">
-                    Task Assigned
-                  </span>
-                  <span
-                    className={`text-xs font-medium px-2.5 py-0.5 rounded-full ${getStatusBadgeClass(
-                      activeModalTask.status
-                    )}`}
-                  >
-                    {activeModalTask.status}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleToggleSpeech(
-                        `Task ${activeModalTask.title}. Location: ${activeModalTask.locationLabel}. Due ${activeModalTask.dueDateDisplay}. ${activeModalTask.description}`
-                      )
-                    }
-                    className="px-2.5 py-1 rounded-lg bg-[#EEF0FF] hover:bg-[#e1e5ff] text-[#03045E] text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
-                    title="Listen to task briefing (No API key required)"
-                  >
-                    {isSpeaking ? (
-                      <VolumeX className="w-3.5 h-3.5" />
-                    ) : (
-                      <Volume2 className="w-3.5 h-3.5" />
-                    )}
-                    <span>{isSpeaking ? 'Stop' : 'Listen'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={closeTaskModal}
-                    aria-label="Close modal"
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
-                </div>
+            {/* Hydro-Marine Modal Header */}
+            <div className="bg-gradient-to-r from-[#03045E] via-[#023E8A] to-[#0077B6] text-white px-5 py-3.5 flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-xs font-semibold text-[#CAF0F8]">Task Assigned</span>
+                <span className="text-white/40" aria-hidden="true">&middot;</span>
+                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-lg bg-white/15 border border-white/25 text-white">
+                  {activeModalTask.status}
+                </span>
               </div>
 
-              {/* Modal Tabs */}
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleToggleSpeech(
+                      `Task ${activeModalTask.title}. Location: ${activeModalTask.locationLabel}. Due ${activeModalTask.dueDateDisplay}. ${activeModalTask.description}`
+                    )
+                  }
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                    isSpeaking
+                      ? 'bg-[#00B4D8] text-[#03045E]'
+                      : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'
+                  }`}
+                  title="Listen to task briefing (No API key required)"
+                >
+                  {isSpeaking ? (
+                    <VolumeX className="w-3.5 h-3.5" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5 text-[#CAF0F8]" />
+                  )}
+                  <span>{isSpeaking ? 'Stop' : 'Listen'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={closeTaskModal}
+                  aria-label="Close modal"
+                  className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Modal Tabs Strip */}
+            <div className="bg-[#F6FAFF] border-b border-sky-100 px-5 pt-2.5 shrink-0">
               <div className="flex items-center gap-5" role="tablist">
                 <button
                   type="button"
@@ -1695,8 +1717,8 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                   onClick={() => setActiveModalTab('details')}
                   className={`pb-2.5 text-sm border-b-2 transition-colors focus:outline-none cursor-pointer ${
                     activeModalTab === 'details'
-                      ? 'font-semibold border-[#03045E] text-[#03045E]'
-                      : 'font-medium border-transparent text-slate-500 hover:text-slate-800'
+                      ? 'font-bold border-[#0077B6] text-[#03045E]'
+                      : 'font-medium border-transparent text-slate-500 hover:text-[#03045E]'
                   }`}
                 >
                   Task Details
@@ -1708,16 +1730,16 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                   onClick={() => setActiveModalTab('proof')}
                   className={`pb-2.5 text-sm border-b-2 transition-colors focus:outline-none cursor-pointer inline-flex items-center gap-1.5 ${
                     activeModalTab === 'proof'
-                      ? 'font-semibold border-[#03045E] text-[#03045E]'
-                      : 'font-medium border-transparent text-slate-500 hover:text-slate-800'
+                      ? 'font-bold border-[#0077B6] text-[#03045E]'
+                      : 'font-medium border-transparent text-slate-500 hover:text-[#03045E]'
                   }`}
                 >
                   <span>Work Proof</span>
                   <span
-                    className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full tabular-nums ${
+                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md tabular-nums ${
                       activeModalTask.beforePhoto && activeModalTask.afterPhoto
                         ? 'bg-emerald-100 text-emerald-700'
-                        : 'bg-slate-100 text-slate-600'
+                        : 'bg-sky-100 text-[#0077B6]'
                     }`}
                   >
                     {(activeModalTask.beforePhoto ? 1 : 0) +
@@ -1827,15 +1849,15 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                       </button>
 
                       {locationExpanded && (
-                        <div className="mt-3 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                        <div className="mt-3 bg-[#F6FAFF] border border-sky-200 rounded-xl p-3.5">
                           <div className="space-y-1.5 text-xs">
                             <div>
-                              <span className="text-slate-400 font-medium">Address: </span>
+                              <span className="text-[#0077B6] font-semibold">Address: </span>
                               <span className="text-slate-700">{activeModalTask.address}</span>
                             </div>
                             <div>
-                              <span className="text-slate-400 font-medium">Coordinates: </span>
-                              <span className="font-mono text-slate-700 tabular-nums">
+                              <span className="text-[#0077B6] font-semibold">Coordinates: </span>
+                              <span className="font-mono text-[#03045E] tabular-nums">
                                 {activeModalTask.lat.toFixed(4)}° N, {activeModalTask.lng.toFixed(4)}° E
                               </span>
                             </div>
@@ -1849,7 +1871,7 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                                 closeTaskModal();
                                 showToast(`Pinned "${activeModalTask.title}" on map.`, 'success');
                               }}
-                              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#03045E] hover:bg-[#020344] text-white text-xs font-medium shadow-xs transition-colors cursor-pointer"
+                              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#03045E] to-[#0077B6] hover:from-[#020344] hover:to-[#005F94] text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
                             >
                               <Navigation className="w-3.5 h-3.5" />
                               <span>View in Map</span>
@@ -1860,9 +1882,9 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                               )}`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-medium transition-colors"
+                              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-sky-50 text-[#03045E] border border-sky-200 text-xs font-semibold transition-colors"
                             >
-                              <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
+                              <ExternalLink className="w-3.5 h-3.5 text-[#0077B6]" />
                               <span>Open Google Maps</span>
                             </a>
                           </div>
@@ -2002,10 +2024,10 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                   )}
 
                   {/* Slot 1: Before Photo */}
-                  <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/50">
+                  <div className="border border-sky-200/80 rounded-xl p-4 bg-[#F7FBFF]">
                     <div className="flex items-center justify-between gap-2 mb-2.5">
                       <div>
-                        <h3 className="text-xs font-semibold text-slate-900">
+                        <h3 className="text-xs font-bold text-[#03045E]">
                           1. Before: Start of Work
                         </h3>
                         <p className="text-[11px] text-slate-500 mt-0.5">
@@ -2015,7 +2037,7 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                       <button
                         type="button"
                         onClick={() => handleUseFieldSample('before')}
-                        className="shrink-0 text-[11px] font-medium text-[#03045E] hover:underline underline-offset-2 cursor-pointer"
+                        className="shrink-0 text-[11px] font-semibold text-[#0077B6] hover:text-[#03045E] hover:underline underline-offset-2 cursor-pointer"
                       >
                         Load Sample Image
                       </button>
@@ -2031,7 +2053,7 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                     />
 
                     {activeModalTask.beforePhoto ? (
-                      <div className="mt-2 bg-white border border-slate-200 rounded-lg p-2.5 flex items-center gap-3">
+                      <div className="mt-2 bg-white border border-sky-200 rounded-xl p-2.5 flex items-center gap-3">
                         <img
                           src={activeModalTask.beforePhoto}
                           alt="Before work preview"
@@ -2044,13 +2066,13 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                               title: 'Before Work Photo',
                             })
                           }
-                          className="w-16 h-16 rounded-md object-cover border border-slate-200 shrink-0 cursor-pointer"
+                          className="w-16 h-16 rounded-lg object-cover border border-sky-200 shrink-0 cursor-pointer"
                         />
                         <div className="min-w-0 flex-1">
-                          <p className="text-xs font-medium text-slate-800 truncate">
+                          <p className="text-xs font-semibold text-[#03045E] truncate">
                             Before Work Photo
                           </p>
-                          <p className="text-[11px] text-slate-400 mt-0.5">
+                          <p className="text-[11px] text-slate-500 mt-0.5">
                             {activeModalTask.beforeUploadedAt
                               ? `Uploaded ${activeModalTask.beforeUploadedAt}`
                               : 'Site baseline photo attached'}
@@ -2058,14 +2080,14 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                           <div className="mt-1.5 flex items-center gap-3">
                             <label
                               htmlFor="worker-before-input"
-                              className="text-[11px] font-medium text-[#03045E] hover:underline cursor-pointer"
+                              className="text-[11px] font-semibold text-[#0077B6] hover:text-[#03045E] hover:underline cursor-pointer"
                             >
                               Change
                             </label>
                             <button
                               type="button"
                               onClick={() => handleRemoveDraftPhoto('before')}
-                              className="text-[11px] font-medium text-rose-600 hover:underline cursor-pointer"
+                              className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
                             >
                               Remove
                             </button>
@@ -2075,15 +2097,15 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                     ) : (
                       <label
                         htmlFor="worker-before-input"
-                        className="mt-2 flex flex-col items-center justify-center border border-dashed border-slate-300 bg-white hover:bg-slate-50 rounded-lg py-6 px-4 cursor-pointer transition-colors"
+                        className="mt-2 flex flex-col items-center justify-center border border-dashed border-sky-300 bg-white hover:bg-[#EFF8FF] rounded-xl py-6 px-4 cursor-pointer transition-colors"
                       >
-                        <div className="w-9 h-9 rounded-full bg-[#EEF0FF] text-[#03045E] flex items-center justify-center mb-2">
+                        <div className="w-9 h-9 rounded-full bg-[#E0F4FC] text-[#0077B6] flex items-center justify-center mb-2">
                           <Camera className="w-4 h-4" />
                         </div>
-                        <span className="text-xs font-medium text-slate-700">
+                        <span className="text-xs font-semibold text-[#03045E]">
                           Click to upload &ldquo;Before&rdquo; photo
                         </span>
-                        <span className="text-[11px] text-slate-400 mt-0.5">
+                        <span className="text-[11px] text-slate-500 mt-0.5">
                           JPG, PNG, or WEBP
                         </span>
                       </label>
@@ -2091,10 +2113,10 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                   </div>
 
                   {/* Slot 2: After Photo */}
-                  <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/50">
+                  <div className="border border-sky-200/80 rounded-xl p-4 bg-[#F7FBFF]">
                     <div className="flex items-center justify-between gap-2 mb-2.5">
                       <div>
-                        <h3 className="text-xs font-semibold text-slate-900">
+                        <h3 className="text-xs font-bold text-[#03045E]">
                           2. After: Cleaned / Fixed Waterbody
                         </h3>
                         <p className="text-[11px] text-slate-500 mt-0.5">
@@ -2104,7 +2126,7 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                       <button
                         type="button"
                         onClick={() => handleUseFieldSample('after')}
-                        className="shrink-0 text-[11px] font-medium text-[#03045E] hover:underline underline-offset-2 cursor-pointer"
+                        className="shrink-0 text-[11px] font-semibold text-[#0077B6] hover:text-[#03045E] hover:underline underline-offset-2 cursor-pointer"
                       >
                         Load Sample Image
                       </button>
@@ -2120,7 +2142,7 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                     />
 
                     {activeModalTask.afterPhoto ? (
-                      <div className="mt-2 bg-white border border-slate-200 rounded-lg p-2.5 flex items-center gap-3">
+                      <div className="mt-2 bg-white border border-sky-200 rounded-xl p-2.5 flex items-center gap-3">
                         <img
                           src={activeModalTask.afterPhoto}
                           alt="After work preview"
@@ -2133,13 +2155,13 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                               title: 'After Work Photo',
                             })
                           }
-                          className="w-16 h-16 rounded-md object-cover border border-slate-200 shrink-0 cursor-pointer"
+                          className="w-16 h-16 rounded-lg object-cover border border-sky-200 shrink-0 cursor-pointer"
                         />
                         <div className="min-w-0 flex-1">
-                          <p className="text-xs font-medium text-slate-800 truncate">
+                          <p className="text-xs font-semibold text-[#03045E] truncate">
                             After Work Photo
                           </p>
-                          <p className="text-[11px] text-slate-400 mt-0.5">
+                          <p className="text-[11px] text-slate-500 mt-0.5">
                             {activeModalTask.afterUploadedAt
                               ? `Uploaded ${activeModalTask.afterUploadedAt}`
                               : 'Cleaned waterbody photo attached'}
@@ -2147,14 +2169,14 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                           <div className="mt-1.5 flex items-center gap-3">
                             <label
                               htmlFor="worker-after-input"
-                              className="text-[11px] font-medium text-[#03045E] hover:underline cursor-pointer"
+                              className="text-[11px] font-semibold text-[#0077B6] hover:text-[#03045E] hover:underline cursor-pointer"
                             >
                               Change
                             </label>
                             <button
                               type="button"
                               onClick={() => handleRemoveDraftPhoto('after')}
-                              className="text-[11px] font-medium text-rose-600 hover:underline cursor-pointer"
+                              className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
                             >
                               Remove
                             </button>
@@ -2164,15 +2186,15 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                     ) : (
                       <label
                         htmlFor="worker-after-input"
-                        className="mt-2 flex flex-col items-center justify-center border border-dashed border-slate-300 bg-white hover:bg-slate-50 rounded-lg py-6 px-4 cursor-pointer transition-colors"
+                        className="mt-2 flex flex-col items-center justify-center border border-dashed border-emerald-300 bg-white hover:bg-emerald-50/40 rounded-xl py-6 px-4 cursor-pointer transition-colors"
                       >
                         <div className="w-9 h-9 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center mb-2">
                           <Camera className="w-4 h-4" />
                         </div>
-                        <span className="text-xs font-medium text-slate-700">
+                        <span className="text-xs font-semibold text-[#03045E]">
                           Click to upload &ldquo;After&rdquo; photo
                         </span>
-                        <span className="text-[11px] text-slate-400 mt-0.5">
+                        <span className="text-[11px] text-slate-500 mt-0.5">
                           JPG, PNG, or WEBP
                         </span>
                       </label>
@@ -2180,13 +2202,13 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                   </div>
 
                   {/* Optional Voice Note (Zero API Key) */}
-                  <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/50 space-y-2.5">
+                  <div className="border border-sky-200/80 rounded-xl p-4 bg-[#F7FBFF] space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-slate-900 inline-flex items-center gap-1.5">
-                        <Mic className="w-3.5 h-3.5 text-[#03045E]" />
+                      <span className="text-xs font-bold text-[#03045E] inline-flex items-center gap-1.5">
+                        <Mic className="w-3.5 h-3.5 text-[#0077B6]" />
                         <span>Voice Note (Optional)</span>
                       </span>
-                      <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+                      <span className="text-[11px] font-mono text-[#0077B6] tabular-nums">
                         00:{String(proofVoiceSeconds).padStart(2, '0')}
                       </span>
                     </div>
@@ -2270,7 +2292,7 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                         activeModalTask.status === 'Completed'
                       }
                       onClick={handleSubmitProof}
-                      className="w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-semibold transition-colors disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed bg-[#03045E] hover:bg-[#020344] text-white shadow-xs cursor-pointer"
+                      className="w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-semibold transition-all disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed bg-gradient-to-r from-[#03045E] to-[#0077B6] hover:from-[#020344] hover:to-[#005F94] text-white shadow-sm cursor-pointer"
                     >
                       {activeModalTask.status === 'Under Verification'
                         ? 'Proof Submitted — Awaiting Verification'
@@ -2278,7 +2300,7 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                         ? 'Proof Submitted — Task Completed'
                         : 'Submit Proof & Mark Completed'}
                     </button>
-                    <p className="text-[11px] text-center text-slate-400 mt-1.5">
+                    <p className="text-[11px] text-center text-slate-500 mt-1.5">
                       {activeModalTask.beforePhoto && activeModalTask.afterPhoto
                         ? 'Both photos uploaded. Ready to submit.'
                         : 'Upload both Before and After photos to enable completion.'}
@@ -2289,7 +2311,7 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
             </div>
 
             {/* Modal Footer */}
-            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div className="px-5 py-3 bg-[#F6FAFF] border-t border-sky-100 flex flex-wrap items-center justify-between gap-2 shrink-0">
               {activeModalTab === 'details' &&
                 (activeModalTask.status === 'Pending' ||
                   activeModalTask.status === 'Due') && (
@@ -2297,7 +2319,7 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                     <button
                       type="button"
                       onClick={() => handleAcceptActiveTask(true)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#03045E] hover:bg-[#020344] text-white text-xs font-medium shadow-xs transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
                     >
                       <Check className="w-3.5 h-3.5" />
                       <span>Accept Task</span>
@@ -2305,7 +2327,7 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowDeclinePanel(true)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-medium transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition-colors cursor-pointer"
                     >
                       <XCircle className="w-3.5 h-3.5" />
                       <span>Decline Task</span>
@@ -2316,7 +2338,7 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
               <button
                 type="button"
                 onClick={closeTaskModal}
-                className="ml-auto px-4 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                className="ml-auto px-4 py-2 rounded-xl bg-white border border-sky-200 text-xs font-semibold text-[#03045E] hover:bg-sky-50 transition-colors cursor-pointer"
               >
                 Close
               </button>
@@ -2336,16 +2358,16 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
           onClick={() => setShowOtherReasonDialog(false)}
         >
           <div
-            className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
+            className="bg-white border border-sky-200 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">Specify Decline Reason</h3>
+            <div className="bg-gradient-to-r from-[#03045E] to-[#0077B6] text-white px-5 py-3.5 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-white">Specify Decline Reason</h3>
               <button
                 type="button"
                 onClick={() => setShowOtherReasonDialog(false)}
                 aria-label="Close dialog"
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                className="p-1 rounded-lg text-white/80 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2503,29 +2525,29 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
           onClick={() => setShowFullMapModal(false)}
         >
           <div
-            className="max-w-6xl w-full h-[86vh] bg-white rounded-2xl overflow-hidden border border-slate-200 flex flex-col shadow-2xl"
+            className="max-w-6xl w-full h-[86vh] bg-white rounded-2xl overflow-hidden border border-sky-200 flex flex-col shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-3 border-b border-slate-200 flex items-center justify-between bg-white">
-              <div className="flex items-center gap-2.5">
-                <Layers className="w-4 h-4 text-[#03045E]" />
-                <span className="text-sm font-semibold text-slate-900">
+            <div className="bg-gradient-to-r from-[#03045E] via-[#023E8A] to-[#0077B6] text-white px-5 py-3.5 flex items-center justify-between">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Layers className="w-4 h-4 text-[#CAF0F8] shrink-0" />
+                <span className="text-sm font-bold text-white truncate">
                   {workerName} &mdash; My Work Map
                 </span>
-                <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[#EEF0FF] text-[#03045E] border border-[#C7CCF0]">
-                  Only Your Assigned Sites ({workerMapMarkers.length})
+                <span className="text-xs font-medium text-[#CAF0F8] hidden sm:inline">
+                  &middot; Only Your Sites ({workerMapMarkers.length})
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setShowFullMapModal(false)}
-                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+                className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/15 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-hidden grid grid-cols-1 lg:grid-cols-12 bg-slate-50">
+            <div className="flex-1 overflow-hidden grid grid-cols-1 lg:grid-cols-12 bg-[#F4F8FB]">
               <div className="lg:col-span-8 h-[52vh] lg:h-full p-3">
                 <EngineerRealSatelliteMap
                   lat={pinnedTask ? pinnedTask.lat : workerDistrictCenter.lat}
@@ -2539,21 +2561,21 @@ export const EngineerDashboard: React.FC<EngineerDashboardProps> = ({
                 />
               </div>
 
-              <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-slate-200 bg-white flex flex-col overflow-hidden">
-                <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+              <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-sky-200 bg-white flex flex-col overflow-hidden">
+                <div className="px-4 py-3 bg-[#F6FAFF] border-b border-sky-100 flex items-center justify-between">
                   <div>
-                    <h3 className="text-xs font-semibold text-slate-900">
+                    <h3 className="text-xs font-bold text-[#03045E]">
                       Your Work Sites Only
                     </h3>
-                    <p className="text-[11px] text-slate-400">
-                      Private to {selectedWorker.worker_id} · {selectedWorker.district}
+                    <p className="text-[11px] text-[#0077B6]">
+                      Private to {selectedWorker.worker_id} &middot; {selectedWorker.district}
                     </p>
                   </div>
                   {pinnedTask && (
                     <button
                       type="button"
                       onClick={() => setPinnedTaskId(null)}
-                      className="text-[11px] font-medium text-[#03045E] hover:underline cursor-pointer"
+                      className="text-[11px] font-semibold text-[#0077B6] hover:text-[#03045E] cursor-pointer"
                     >
                       Show All
                     </button>
